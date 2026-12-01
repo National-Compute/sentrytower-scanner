@@ -53,7 +53,7 @@ from .contracts.nc_contracts import (
 from .contracts.nc_contracts.types import Evidence, Finding, Location, Target
 
 SCHEMA_VERSION = "2.0.0"
-SCHEMA_URL = "https://raw.githubusercontent.com/National-Compute/sentrytower/main/src/sentrytower/schemas/findings-v2.schema.json"
+SCHEMA_URL = "https://raw.githubusercontent.com/National-Compute/sentrytower-scanner/main/src/sentrytower/schemas/findings-v2.schema.json"
 TOOL_NAME = "SentryTower"
 FINGERPRINT_SCHEME = "sentrytowerFindingHash/v1"
 # The severities that the CLI gives, from the worst: the contract's scale without ``info``.

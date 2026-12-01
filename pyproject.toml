@@ -44,10 +44,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/National-Compute/sentrytower"
-Documentation = "https://github.com/National-Compute/sentrytower/tree/main/docs"
-Issues = "https://github.com/National-Compute/sentrytower/issues"
-Changelog = "https://github.com/National-Compute/sentrytower/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/National-Compute/sentrytower-scanner"
+Documentation = "https://github.com/National-Compute/sentrytower-scanner/tree/main/docs"
+Issues = "https://github.com/National-Compute/sentrytower-scanner/issues"
+Changelog = "https://github.com/National-Compute/sentrytower-scanner/blob/main/CHANGELOG.md"
 
 [project.scripts]
 sentrytower = "sentrytower.cli:main"

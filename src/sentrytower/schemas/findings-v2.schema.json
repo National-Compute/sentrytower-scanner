@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/National-Compute/sentrytower/main/src/sentrytower/schemas/findings-v2.schema.json",
+  "$id": "https://raw.githubusercontent.com/National-Compute/sentrytower-scanner/main/src/sentrytower/schemas/findings-v2.schema.json",
   "title": "SentryTower findings",
   "description": "The findings of one SentryTower run (findings.json). Version 2.x of the format: a minor version adds optional fields only. Each finding is a Finding of the National Compute data contracts, version 1 (https://nationalcompute.io/schemas/finding/1.json, vendored in src/sentrytower/contracts/schemas/finding/1.json), with the guarantees of $defs/sentrytowerFinding.",
   "type": "object",

@@ -26,7 +26,7 @@ VERSION = r"(?P<version>\d+\.\d+\.\d+(?:[-.]?(?:a|b|rc|alpha|beta|pre|dev|post)\
 # Each kind of reference that names the version of SentryTower. A version of another tool (Pi 1.5.0,
 # actions/checkout@v7) is not a reference: each pattern names SentryTower or a field of its own files.
 PATTERNS = {
-    "a git or Action pin": re.compile(r"(?i)\bsentrytower(?:\.git)?@v" + VERSION),
+    "a git or Action pin": re.compile(r"(?i)\bsentrytower-scanner(?:\.git)?@v" + VERSION),
     "an image tag": re.compile(r"(?i)\bsentrytower:" + VERSION),
     "a package pin": re.compile(r"(?i)\bsentrytower\s*==\s*" + VERSION),
     "a distribution file": re.compile(r"(?i)\bsentrytower-" + VERSION + r"(?=-py3|\.tar\.gz)"),
@@ -36,7 +36,7 @@ PATTERNS = {
     "the tool of an example output": re.compile(r"\"name\":\s*\"SentryTower\",\s*\"version\":\s*\"" + VERSION),
 }
 # The major tag of the Action (@v1) moves with each release: it is right when it names the major version.
-MAJOR_TAG = re.compile(r"(?i)\bsentrytower@v(?P<major>\d+)(?![\d.])")
+MAJOR_TAG = re.compile(r"(?i)\bsentrytower-scanner@v(?P<major>\d+)(?![\d.])")
 
 # Left out on purpose. These files state history or hold the versions of other software; each version in
 # them is right for its time, and a release must not rewrite it.
@@ -153,8 +153,8 @@ def test_the_excluded_paths_are_left_out() -> None:
 @pytest.mark.parametrize(
     ("text", "kind"),
     [
-        ("uv tool install git+https://github.com/National-Compute/sentrytower@v0.1.0\n", "a git or Action pin"),
-        ("      - uses: National-Compute/sentrytower@v0.2.0rc2\n", "a git or Action pin"),
+        ("uv tool install git+https://github.com/National-Compute/sentrytower-scanner@v0.1.0\n", "a git or Action pin"),
+        ("      - uses: National-Compute/sentrytower-scanner@v0.2.0rc2\n", "a git or Action pin"),
         ("docker run --rm ghcr.io/national-compute/sentrytower:0.1.0 --version\n", "an image tag"),
         ("IMAGE ?= sentrytower:0.2.0-rc.1\n", "an image tag"),
         ("pip install sentrytower==0.1.0\n", "a package pin"),
@@ -175,10 +175,10 @@ def test_the_scan_finds_a_stale_pin(tmp_path: Path, text: str, kind: str) -> Non
 def test_the_scan_accepts_the_current_pins_and_other_tools(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "deployment.md").write_text(
-        "uv tool install git+https://github.com/National-Compute/sentrytower@v0.2.0\n"
+        "uv tool install git+https://github.com/National-Compute/sentrytower-scanner@v0.2.0\n"
         "docker run --rm ghcr.io/national-compute/sentrytower:0.2.0 --version\n"
         "uv tool install ./sentrytower-0.2.0-py3-none-any.whl\n"
-        "      - uses: National-Compute/sentrytower@v0\n"
+        "      - uses: National-Compute/sentrytower-scanner@v0\n"
         "      - uses: actions/checkout@v7\n"
         "npm install -g @earendil-works/pi-coding-agent@1.5.0\n"
         "cff-version: 1.2.0\n"
@@ -188,14 +188,14 @@ def test_the_scan_accepts_the_current_pins_and_other_tools(tmp_path: Path) -> No
 
 
 def test_the_scan_finds_a_stale_major_tag(tmp_path: Path) -> None:
-    (tmp_path / "README.md").write_text("      - uses: National-Compute/sentrytower@v1\n")
+    (tmp_path / "README.md").write_text("      - uses: National-Compute/sentrytower-scanner@v1\n")
     assert [item.version for item in stale(tmp_path, "0.2.0")] == ["v1"]
 
 
 def test_the_scan_leaves_out_the_history(tmp_path: Path) -> None:
     for name in ("CHANGELOG.md", "docs/benchmarks.md", "benchmarks/README.md", ".venv/README.md"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text("pipx install git+https://github.com/National-Compute/sentrytower@v0.0.1\n")
+        (tmp_path / name).write_text("pipx install git+https://github.com/National-Compute/sentrytower-scanner@v0.0.1\n")
     assert stale(tmp_path, "0.2.0") == []
 
 

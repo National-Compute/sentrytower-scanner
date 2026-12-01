@@ -95,9 +95,9 @@ RUN PYTHONDONTWRITEBYTECODE=1 pip wheel --no-cache-dir --no-deps --disable-pip-v
 FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="SentryTower" \
       org.opencontainers.image.description="LLM security audits of source repositories: a size-routed hybrid of a funnel engine and a single agent." \
-      org.opencontainers.image.source="https://github.com/National-Compute/sentrytower" \
-      org.opencontainers.image.url="https://github.com/National-Compute/sentrytower" \
-      org.opencontainers.image.documentation="https://github.com/National-Compute/sentrytower/blob/main/docs/deployment.md" \
+      org.opencontainers.image.source="https://github.com/National-Compute/sentrytower-scanner" \
+      org.opencontainers.image.url="https://github.com/National-Compute/sentrytower-scanner" \
+      org.opencontainers.image.documentation="https://github.com/National-Compute/sentrytower-scanner/blob/main/docs/deployment.md" \
       org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
       org.opencontainers.image.version="0.2.1"
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

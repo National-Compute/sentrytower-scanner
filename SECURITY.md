@@ -17,7 +17,7 @@ Do not report a vulnerability of SentryTower in a public issue.
 
 Use the private vulnerability reporting of GitHub for this repository: the
 **Report a vulnerability** button on the Security tab, or the form at
-[github.com/National-Compute/sentrytower/security/advisories/new](https://github.com/National-Compute/sentrytower/security/advisories/new).
+[github.com/National-Compute/sentrytower-scanner/security/advisories/new](https://github.com/National-Compute/sentrytower-scanner/security/advisories/new).
 Only the maintainers can read the report.
 
 Give the version (`sentrytower version`), how you run SentryTower (the

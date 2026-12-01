@@ -77,7 +77,7 @@ reader ignores the fields that it does not know.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/National-Compute/sentrytower/main/src/sentrytower/schemas/findings-v2.schema.json",
+  "$schema": "https://raw.githubusercontent.com/National-Compute/sentrytower-scanner/main/src/sentrytower/schemas/findings-v2.schema.json",
   "schema_version": "2.0.0",
   "tool": {"name": "SentryTower", "version": "0.2.1"},
   "run": {

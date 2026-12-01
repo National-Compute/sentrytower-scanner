@@ -114,7 +114,7 @@ ripgrep and fd where it can without administrator rights, prints the
 command for each tool that it cannot get, then starts the guided setup:
 
 ```sh
-git clone https://github.com/National-Compute/sentrytower && cd sentrytower && ./install.sh
+git clone https://github.com/National-Compute/sentrytower-scanner && cd sentrytower-scanner && ./install.sh
 ```
 
 **With Docker**, with nothing else to install. The image
@@ -137,7 +137,7 @@ belong to the user of the run.
 Python 3.11+, Node.js 22.19+, the Pi agent, ripgrep and fd:
 
 ```sh
-uv tool install git+https://github.com/National-Compute/sentrytower@v0.2.1    # or: pipx install git+https://...@v0.2.1
+uv tool install git+https://github.com/National-Compute/sentrytower-scanner@v0.2.1    # or: pipx install git+https://...@v0.2.1
 npm install -g @earendil-works/pi-coding-agent@1.5.0                         # the agent runtime
 brew install ripgrep fd                                                      # or: apt install ripgrep fd-find
 
@@ -313,7 +313,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       persist-credentials: false
-  - uses: National-Compute/sentrytower@v0.2.1
+  - uses: National-Compute/sentrytower-scanner@v0.2.1
     with:
       api-key: ${{ secrets.OPENROUTER_API_KEY }}
       # fail-on: high
@@ -344,7 +344,7 @@ provenance attestation; pin the digest that the check shows for an image
 that cannot change:
 
 ```sh
-gh attestation verify oci://ghcr.io/national-compute/sentrytower:0.2.1 --repo National-Compute/sentrytower
+gh attestation verify oci://ghcr.io/national-compute/sentrytower:0.2.1 --owner National-Compute
 ```
 
 `docker build -f docker/Dockerfile .` still builds the image from a clone.
@@ -485,7 +485,7 @@ event does not give it.
   author  = {{The SentryTower Authors}},
   year    = {2026},
   version = {0.2.1},
-  url     = {https://github.com/National-Compute/sentrytower},
+  url     = {https://github.com/National-Compute/sentrytower-scanner},
   license = {Apache-2.0 OR MIT}
 }
 ```

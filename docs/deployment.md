@@ -8,9 +8,9 @@ it the model sees the paths of the measured runs (`/workspace/repo` and
 
 | Way | Command | What it needs |
 | --- | --- | --- |
-| [Command line](#command-line) | `uv tool install git+https://github.com/National-Compute/sentrytower@v0.2.1` | Python 3.11 or later, uv, Node.js 22.19 or later, the Pi CLI 1.5.0, ripgrep and fd |
+| [Command line](#command-line) | `uv tool install git+https://github.com/National-Compute/sentrytower-scanner@v0.2.1` | Python 3.11 or later, uv, Node.js 22.19 or later, the Pi CLI 1.5.0, ripgrep and fd |
 | [Container image](#container-image) | `docker run --rm ghcr.io/national-compute/sentrytower:0.2.1 --version` | Docker (or another OCI runtime) on Linux, macOS or Windows; linux/amd64 or linux/arm64 |
-| [GitHub Action](#github-action) | `uses: National-Compute/sentrytower@v0.2.1` | A Linux runner with Docker and Python 3.9 or later (each GitHub-hosted Linux runner has both) |
+| [GitHub Action](#github-action) | `uses: National-Compute/sentrytower-scanner@v0.2.1` | A Linux runner with Docker and Python 3.9 or later (each GitHub-hosted Linux runner has both) |
 
 Each way needs a key of the model provider in the environment
 (`SENTRYTOWER_API_KEY` or `OPENROUTER_API_KEY`), except a model server on
@@ -30,8 +30,8 @@ Requirements: Python 3.11 or later, [uv](https://docs.astral.sh/uv/)
 (or pipx), Node.js 22.19 or later, the Pi CLI 1.5.0, ripgrep and fd.
 
 ```sh
-uv tool install git+https://github.com/National-Compute/sentrytower@v0.2.1
-# or: pipx install git+https://github.com/National-Compute/sentrytower@v0.2.1
+uv tool install git+https://github.com/National-Compute/sentrytower-scanner@v0.2.1
+# or: pipx install git+https://github.com/National-Compute/sentrytower-scanner@v0.2.1
 npm install -g @earendil-works/pi-coding-agent@1.5.0
 # ripgrep and fd: brew install ripgrep fd | apt install ripgrep fd-find | ...
 
@@ -45,7 +45,7 @@ sentrytower audit path/to/repo --out ~/sentrytower-results   # keep the outputs 
 request. The GitHub release of each version also has the wheel, the source
 distribution and `SHA256SUMS`; the wheel and the source distribution each
 have a build provenance attestation
-(`gh attestation verify sentrytower-0.2.1-py3-none-any.whl --repo National-Compute/sentrytower`).
+(`gh attestation verify sentrytower-0.2.1-py3-none-any.whl --owner National-Compute`).
 `uv tool install ./sentrytower-0.2.1-py3-none-any.whl` installs the
 downloaded wheel. From a clone of this repository: `uv tool install .` or
 `pipx install .`. The package has no runtime dependency: it uses the Python
@@ -81,7 +81,7 @@ Check the provenance with the GitHub CLI, and pin the digest that it shows
 when you want an image that cannot change:
 
 ```sh
-gh attestation verify oci://ghcr.io/national-compute/sentrytower:0.2.1 --repo National-Compute/sentrytower
+gh attestation verify oci://ghcr.io/national-compute/sentrytower:0.2.1 --owner National-Compute
 ```
 
 To build the image yourself, from a clone of this repository:
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: National-Compute/sentrytower@v0.2.1
+      - uses: National-Compute/sentrytower-scanner@v0.2.1
         with:
           api-key: ${{ secrets.OPENROUTER_API_KEY }}
           fail-on: high                 # optional
