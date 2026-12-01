@@ -23,7 +23,7 @@ env:
 jobs:
   check:
     name: Check the tag and run the tests
-    if: github.repository == 'National-Compute/sentrytower'
+    if: github.repository == 'National-Compute/sentrytower-scanner'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -177,7 +177,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           # GHCR reads the description and the source of a multi-platform image from the image index.
           annotations: |
-            index:org.opencontainers.image.source=https://github.com/National-Compute/sentrytower
+            index:org.opencontainers.image.source=https://github.com/National-Compute/sentrytower-scanner
             index:org.opencontainers.image.description=SentryTower: LLM security audits of source repositories, with the pinned Pi CLI, ripgrep and fd.
             index:org.opencontainers.image.licenses=Apache-2.0 OR MIT
             index:org.opencontainers.image.version=${{ needs.check.outputs.version }}
@@ -225,12 +225,12 @@ jobs:
           ## Install
 
           \`\`\`sh
-          git clone --branch v${VERSION} https://github.com/National-Compute/sentrytower && cd sentrytower && ./install.sh
-          uv tool install git+https://github.com/National-Compute/sentrytower@v${VERSION}
+          git clone --branch v${VERSION} https://github.com/National-Compute/sentrytower-scanner && cd sentrytower-scanner && ./install.sh
+          uv tool install git+https://github.com/National-Compute/sentrytower-scanner@v${VERSION}
           docker run --rm ${IMAGE}:${VERSION} --version
           \`\`\`
 
-          GitHub Action: \`uses: National-Compute/sentrytower@v${VERSION}\`.
+          GitHub Action: \`uses: National-Compute/sentrytower-scanner@v${VERSION}\`.
           EOF
           # The attestation steps run only in a public repository.
           if [ "${PRIVATE}" != true ]; then
@@ -239,8 +239,8 @@ jobs:
           Check the provenance of a file or of the image:
 
           \`\`\`sh
-          gh attestation verify sentrytower-${VERSION}-py3-none-any.whl --repo National-Compute/sentrytower
-          gh attestation verify oci://${IMAGE}:${VERSION} --repo National-Compute/sentrytower
+          gh attestation verify sentrytower-${VERSION}-py3-none-any.whl --repo National-Compute/sentrytower-scanner
+          gh attestation verify oci://${IMAGE}:${VERSION} --repo National-Compute/sentrytower-scanner
           \`\`\`
           EOF
           fi

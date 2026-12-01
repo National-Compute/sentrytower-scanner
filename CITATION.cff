@@ -9,7 +9,7 @@ date-released: 2026-11-23
 license:
   - Apache-2.0
   - MIT
-repository-code: https://github.com/National-Compute/sentrytower
+repository-code: https://github.com/National-Compute/sentrytower-scanner
 abstract: >-
   SentryTower is an LLM security-audit harness. It counts the files of a
   repository and sends it to a funnel engine (1,000 files or fewer) or to a

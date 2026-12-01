@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install the sentrytower command from this clone, then start the guided setup. For macOS and Linux.
 #
-#   git clone https://github.com/National-Compute/sentrytower && cd sentrytower && ./install.sh
+#   git clone https://github.com/National-Compute/sentrytower-scanner && cd sentrytower-scanner && ./install.sh
 #
 # The script never asks for administrator rights. It:
 #   1. Uses uv from PATH, or installs uv for this user (https://docs.astral.sh/uv/). uv also supplies
@@ -44,7 +44,7 @@ node_ok() {
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 if [ ! -f "$root/pyproject.toml" ] || [ ! -d "$root/src/sentrytower" ]; then
-	fail "run this script from a clone of https://github.com/National-Compute/sentrytower"
+	fail "run this script from a clone of https://github.com/National-Compute/sentrytower-scanner"
 fi
 
 case $(uname -s) in

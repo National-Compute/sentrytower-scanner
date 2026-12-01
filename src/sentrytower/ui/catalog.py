@@ -34,7 +34,7 @@ LOCAL_SERVERS = (
     ("vLLM", 8000),
     ("llama.cpp", 8080),
 )
-USER_AGENT = "SentryTower setup (+https://github.com/National-Compute/sentrytower)"
+USER_AGENT = "SentryTower setup (+https://github.com/National-Compute/sentrytower-scanner)"
 
 
 @dataclass

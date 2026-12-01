@@ -398,7 +398,7 @@ keychain = false                             # true: read the key from the syste
 
 [provider.headers]                           # the extra request headers; a table replaces these two (never authorization)
 X-Title = "SentryTower"
-HTTP-Referer = "https://github.com/National-Compute/sentrytower"
+HTTP-Referer = "https://github.com/National-Compute/sentrytower-scanner"
 
 [budget]
 wall_clock_seconds = 14_400

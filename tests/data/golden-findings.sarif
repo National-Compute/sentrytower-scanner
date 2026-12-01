@@ -8,7 +8,7 @@
           "name": "SentryTower",
           "semanticVersion": "<version>",
           "version": "<version>",
-          "informationUri": "https://github.com/National-Compute/sentrytower",
+          "informationUri": "https://github.com/National-Compute/sentrytower-scanner",
           "rules": [
             {
               "id": "CWE-22",
@@ -71,9 +71,9 @@
               "fullDescription": {
                 "text": "Unclassified vulnerability"
               },
-              "helpUri": "https://github.com/National-Compute/sentrytower/blob/main/docs/output-format.md",
+              "helpUri": "https://github.com/National-Compute/sentrytower-scanner/blob/main/docs/output-format.md",
               "help": {
-                "text": "Unclassified vulnerability. See https://github.com/National-Compute/sentrytower/blob/main/docs/output-format.md."
+                "text": "Unclassified vulnerability. See https://github.com/National-Compute/sentrytower-scanner/blob/main/docs/output-format.md."
               },
               "defaultConfiguration": {
                 "level": "note"

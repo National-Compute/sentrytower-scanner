@@ -13,7 +13,7 @@ Node.js 22.19 or later, the Pi CLI, ripgrep and fd (`sentrytower doctor`
 tells you what is missing). The tests need none of them.
 
 ```sh
-git clone https://github.com/National-Compute/sentrytower.git
+git clone https://github.com/National-Compute/sentrytower-scanner.git
 cd sentrytower
 make install        # .venv with the package and the development tools
 make test           # the whole suite; fake models only, no key
