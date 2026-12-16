@@ -16,7 +16,7 @@ use crate::sarif::{DEFAULT_CATEGORY, normalize_prefix};
 use crate::strategy::OpenProfile;
 use clap::{Args, Parser, Subcommand};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const DEFAULT_OUT_DIR: &str = "sentrytower-results";
@@ -291,6 +291,35 @@ async fn run_no_subcommand(config_profile: Option<String>, profile: Arc<dyn Audi
                     };
                     return cmd_audit(config_profile, args, profile).await;
                 }
+                Ok(crate::tui::state::HomeAction::AuditChanged) => {
+                    let diff_range = detect_default_git_diff_range(Path::new("."));
+                    let args = AuditArgs {
+                        path: Some(PathBuf::from(".")),
+                        out: None,
+                        config: None,
+                        model: None,
+                        agent_model: None,
+                        thinking: None,
+                        base_url: None,
+                        wire_protocol: None,
+                        max_tokens: None,
+                        wall_clock: None,
+                        max_cost_usd: None,
+                        depth: None,
+                        format: "all".to_owned(),
+                        open: false,
+                        no_open: false,
+                        fail_on: None,
+                        sarif_category: DEFAULT_CATEGORY.to_owned(),
+                        sarif_path_prefix: String::new(),
+                        changed: Some(diff_range),
+                        changes: None,
+                        plain: false,
+                        quiet: false,
+                        verbose: false,
+                    };
+                    return cmd_audit(config_profile, args, profile).await;
+                }
                 Ok(crate::tui::state::HomeAction::Quit) => return EXIT_OK,
                 Err(e) => {
                     eprintln!("{}: terminal error: {e}", profile.tool_name());
@@ -491,12 +520,31 @@ pub fn run_cmd_last(profile: &dyn AuditProfile) -> i32 {
     #[cfg(feature = "tui")]
     {
         if crate::tui::is_interactive_tty(false) {
-            if let Err(e) = crate::tui::run_results_tui(
+            let duration_secs = run_val.get("seconds").and_then(Value::as_f64);
+            let spent_micro_usd = run_val
+                .pointer("/usage/total/cost_micro_usd")
+                .and_then(Value::as_u64);
+            let outputs = run_val
+                .get("outputs")
+                .and_then(Value::as_object)
+                .map(|obj| {
+                    obj.iter()
+                        .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let repo_root = record
+                .get("repo_dir")
+                .and_then(Value::as_str)
+                .map(PathBuf::from);
+            let state = crate::tui::state::ResultsViewState::new(
                 folder.display().to_string(),
                 status.clone(),
                 route,
                 findings,
-            ) {
+            )
+            .with_details(duration_secs, spent_micro_usd, outputs, repo_root);
+            if let Err(e) = crate::tui::run_results_tui_state(state) {
                 eprintln!("{tool}: TUI error: {e}");
                 return crate::audit::EXIT_RUN_FAILED;
             }
@@ -510,6 +558,37 @@ pub fn run_cmd_last(profile: &dyn AuditProfile) -> i32 {
         findings.len()
     );
     EXIT_OK
+}
+
+pub fn detect_default_git_diff_range(repo: &Path) -> String {
+    let git_out = |args: &[&str]| -> Option<String> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+    if let Some(dirty) = git_out(&["status", "--porcelain"])
+        && !dirty.is_empty()
+    {
+        return "HEAD".to_owned();
+    }
+    let head_sha = git_out(&["rev-parse", "--verify", "--quiet", "HEAD"]);
+    for candidate in ["origin/main", "main", "master"] {
+        if let Some(sha) = git_out(&["rev-parse", "--verify", "--quiet", candidate])
+            && head_sha.as_deref() != Some(sha.as_str())
+        {
+            return format!("{candidate}..HEAD");
+        }
+    }
+    if git_out(&["rev-parse", "--verify", "--quiet", "HEAD~1"]).is_some() {
+        return "HEAD~1..HEAD".to_owned();
+    }
+    "HEAD".to_owned()
 }
 
 pub fn run_cmd_setup(config_profile: Option<String>, profile: &dyn AuditProfile) -> i32 {

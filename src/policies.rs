@@ -416,6 +416,9 @@ pub fn generic_policy_for(
         if let Some(entry) = ext.resolve_catalog_entry(catalog, &normalized) {
             return policy_from_catalog_entry(entry, Some(normalized));
         }
+        if crate::codex::is_openai_codex_model(&normalized) {
+            return crate::codex::codex_fallback_policy(&normalized, catalog);
+        }
         return ModelPolicy {
             model_id: normalized.clone(),
             name: normalized,
@@ -455,7 +458,12 @@ pub fn generic_policy_for(
 }
 
 pub fn generic_policy(model_id: &str) -> ModelPolicy {
-    generic_policy_for(model_id, open_catalog(), None)
+    use crate::profile::AuditProfile as _;
+    generic_policy_for(
+        model_id,
+        open_catalog(),
+        crate::strategy::OpenProfile.auth_extension(),
+    )
 }
 
 pub fn policy_from_toml(
@@ -622,7 +630,13 @@ pub fn resolve_policies(
     models: &[String],
     tables: &BTreeMap<String, toml::Table>,
 ) -> Result<BTreeMap<String, ModelPolicy>, String> {
-    resolve_policies_with(models, tables, open_catalog(), None)
+    use crate::profile::AuditProfile as _;
+    resolve_policies_with(
+        models,
+        tables,
+        open_catalog(),
+        crate::strategy::OpenProfile.auth_extension(),
+    )
 }
 
 #[cfg(test)]

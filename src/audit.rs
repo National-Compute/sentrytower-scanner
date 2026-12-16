@@ -442,6 +442,19 @@ pub async fn run_audit_with_profile(
     install_signals: bool,
     profile: &dyn AuditProfile,
 ) -> Result<AuditOutcome, AuditError> {
+    run_audit_with_profile_cancellable(config, request, bus, install_signals, None, profile).await
+}
+
+/// Runs an audit end-to-end with an optional external cancellation watch receiver (such as
+/// raw-mode terminal Ctrl+C from the TUI).
+pub async fn run_audit_with_profile_cancellable(
+    config: &Config,
+    request: &AuditRequest,
+    bus: Option<AuditEventBus>,
+    install_signals: bool,
+    external_cancel: Option<watch::Receiver<bool>>,
+    profile: &dyn AuditProfile,
+) -> Result<AuditOutcome, AuditError> {
     let started_instant = Instant::now();
     let started_at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     let tool_version = profile.tool_version();
@@ -470,6 +483,13 @@ pub async fn run_audit_with_profile(
         .validate_provider_invariants_for_profile(profile)
         .map_err(|e| AuditError::new(e.0, EXIT_USAGE))?;
 
+    if let Some(ref b) = bus {
+        b.emit(AuditEvent::StageStarted {
+            stage: "index".to_owned(),
+            detail: "Indexing repository files".to_owned(),
+        });
+    }
+
     let mut decision = decide_with(&canonical_repo, config.large_repo_files, |files, t| {
         profile
             .default_route(files, request.change.is_some(), t)
@@ -487,8 +507,8 @@ pub async fn run_audit_with_profile(
     let auth_ext = profile.auth_extension();
     let (needs_standard_key, uses_custom_auth) = match auth_ext {
         Some(ext) => (
-            ext.requires_standard_api_key(config, Some(&route)),
-            ext.uses_custom_credential_route(config, Some(&route)),
+            ext.requires_standard_api_key(config, Some(&route), profile),
+            ext.uses_custom_credential_route(config, Some(&route), profile),
         ),
         None => (true, false),
     };
@@ -555,6 +575,10 @@ pub async fn run_audit_with_profile(
             route: route.clone(),
             files_counted: decision.files_counted,
             more: decision.files_counted >= decision.counted_up_to,
+        });
+        b.emit(AuditEvent::StageCompleted {
+            stage: "index".to_owned(),
+            detail: format!("{} file(s) indexed", decision.files_counted),
         });
     }
 
@@ -623,6 +647,20 @@ pub async fn run_audit_with_profile(
             }
         }));
     }
+    let ext_cancel_handle = external_cancel.map(|mut ext_rx| {
+        if *ext_rx.borrow() {
+            let _ = cancel_tx.send(true);
+        }
+        let tx = cancel_tx.clone();
+        tokio::spawn(async move {
+            while ext_rx.changed().await.is_ok() {
+                if *ext_rx.borrow() {
+                    let _ = tx.send(true);
+                    break;
+                }
+            }
+        })
+    });
 
     let prefixes = repo_prefixes(&request.repository, &canonical_repo);
     let exec_ctx = AuditExecutionContext {
@@ -648,6 +686,9 @@ pub async fn run_audit_with_profile(
     let outcome_data = strategy.execute(exec_ctx).await;
 
     if let Some(h) = signal_handle {
+        h.abort();
+    }
+    if let Some(h) = ext_cancel_handle {
         h.abort();
     }
 
@@ -919,6 +960,13 @@ pub async fn run_audit_with_profile(
     let run_value = Value::Object(run_map);
     let mut written_files: BTreeMap<String, PathBuf> = BTreeMap::new();
 
+    if let Some(ref b) = bus {
+        b.emit(AuditEvent::StageStarted {
+            stage: "report".to_owned(),
+            detail: "Writing reports".to_owned(),
+        });
+    }
+
     let run_path = request.out_dir.join(RUN_FILE);
     atomic_write_json(&run_path, &run_value)
         .map_err(|e| AuditError::new(format!("cannot write run.json: {e}"), EXIT_ENVIRONMENT))?;
@@ -969,7 +1017,27 @@ pub async fn run_audit_with_profile(
         written_files.insert(fmt.key_name().to_owned(), target_path);
     }
 
-    remember_last_run(&request.out_dir, status, findings.len());
+    if let Some(ref b) = bus {
+        b.emit(AuditEvent::BudgetSnapshot {
+            committed_tokens: ledger.committed_tokens(),
+            spent_micro_usd,
+            hard_cap_micro_usd,
+            findings_count: findings.len(),
+            calls_succeeded,
+            calls_failed,
+        });
+        b.emit(AuditEvent::StageCompleted {
+            stage: "report".to_owned(),
+            detail: format!("{} report file(s) written", written_files.len()),
+        });
+    }
+
+    remember_last_run_with_repo(
+        &request.out_dir,
+        status,
+        findings.len(),
+        Some(&canonical_repo),
+    );
 
     let final_exit = if exit_code != EXIT_OK {
         exit_code
@@ -1031,13 +1099,31 @@ pub fn last_run_state_path() -> PathBuf {
 }
 
 pub fn remember_last_run(out_dir: &Path, status: &str, findings_count: usize) {
+    remember_last_run_with_repo(out_dir, status, findings_count, None);
+}
+
+pub fn remember_last_run_with_repo(
+    out_dir: &Path,
+    status: &str,
+    findings_count: usize,
+    repo_dir: Option<&Path>,
+) {
     let abs = std::fs::canonicalize(out_dir).unwrap_or_else(|_| out_dir.to_path_buf());
-    let record = json!({
+    let mut record = json!({
         "out_dir": abs.to_string_lossy(),
         "status": status,
         "findings": findings_count,
         "updated_at": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
     });
+    if let Some(repo) = repo_dir {
+        let repo_abs = std::fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
+        if let Some(obj) = record.as_object_mut() {
+            obj.insert(
+                "repo_dir".to_owned(),
+                Value::String(repo_abs.to_string_lossy().into_owned()),
+            );
+        }
+    }
     let _ = atomic_write_json(&last_run_state_path(), &record);
 }
 

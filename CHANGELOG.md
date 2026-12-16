@@ -2,6 +2,15 @@
 
 All notable changes to `sentrytower-scanner` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-16
+
+### Added
+
+- OpenAI Codex subscription (`openai-codex/*` and `codex/*` aliases) authentication and Responses transport (`codex` module built on `allen-credentials 1.7.0`), reading `$CODEX_HOME/auth.json` / `~/.codex/auth.json`, `OPENAI_CODEX_ACCESS_TOKEN`, `CODEX_AUTH_JSON`, and `SENTRYTOWER_CODEX_AUTH_PATH`, with automatic OAuth refresh and `chatgpt-account-id` routing.
+- `codex` status reporting in `sentrytower-scanner doctor` and OpenAI Codex provider detection in `sentrytower-scanner setup`.
+- Redesigned dark-terminal `ratatui` TUI (`tui::theme`) across Home, 3-step Setup (`Provider -> Credentials -> Model & Depth`), split-pane Live Audit Progress (`AuditEvent::FindingDiscovered` previews, stage checklist, tool activity, cache/spend counters), and Results Inspector with confined source context (`ConfinedRepoRoot`).
+- `Audit changed lines (PR diff)` menu action on Home resolving git diff ranges automatically.
+
 ## [1.0.0] - 2026-12-16
 
 ### Changed

@@ -1,15 +1,15 @@
 [package]
 name = "sentrytower-scanner"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0 OR MIT"
-description = "Single-binary Rust AI code security scanner with read-only sandboxed tools, SARIF/HTML reports, and PR diff auditing"
-repository = "https://github.com/National-Compute/sentrytower-scanner"
+description = "Read-only static security audit CLI and library for source repositories, built on allen 1.7.0."
 homepage = "https://sentrytower.com"
 documentation = "https://docs.rs/sentrytower-scanner"
+repository = "https://github.com/National-Compute/sentrytower-scanner"
 readme = "README.md"
-keywords = ["security", "sast", "sarif", "vulnerability", "cli"]
+keywords = ["security", "static-analysis", "sarif", "audit", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 exclude = [
     ".editorconfig",
@@ -20,6 +20,10 @@ exclude = [
     "CODE_OF_CONDUCT.md",
     "docs/",
 ]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [lib]
 name = "sentrytower_scanner"
@@ -34,6 +38,7 @@ default = ["tui"]
 tui = ["dep:ratatui", "dep:crossterm"]
 
 [dependencies]
+allen-credentials = { version = "1.7.0", default-features = false }
 allen-http = { version = "1.7.0", default-features = false }
 allen-model = { version = "1.7.0", default-features = false, features = ["http"] }
 allen-policy = { version = "1.7.0", default-features = false }
@@ -66,9 +71,6 @@ crossterm = { version = "0.28.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3.23.0"
-
-[package.metadata.docs.rs]
-all-features = true
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -27,6 +27,13 @@ pub enum AuditEvent {
         stage: String,
         detail: String,
     },
+    FindingDiscovered {
+        severity: String,
+        title: String,
+        path: String,
+        start_line: u64,
+        cwe: Vec<String>,
+    },
     BudgetSnapshot {
         committed_tokens: u64,
         spent_micro_usd: u64,

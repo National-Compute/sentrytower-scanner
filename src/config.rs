@@ -24,6 +24,7 @@ pub const AGENT_ROLE: &str = "agent";
 pub const OPEN_ROLES: &[&str] = &[AGENT_ROLE];
 
 pub const DEFAULT_BASE_URL: &str = "https://us.api.openai.com/v1";
+pub const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
 pub const DEFAULT_KEY_VARIABLES: &[&str] = &[
     "SENTRYTOWER_API_KEY",
     "OPENAI_API_KEY",
@@ -339,8 +340,8 @@ impl Config {
         &self.provider.base_url
     }
 
-    pub fn effective_base_url_for(&self, _model_id: &str) -> &str {
-        &self.provider.base_url
+    pub fn effective_base_url_for(&self, model_id: &str) -> &str {
+        self.effective_base_url_for_profile(model_id, &OpenProfile)
     }
 
     pub fn validate_provider_invariants_for_profile(
@@ -348,13 +349,14 @@ impl Config {
         profile: &dyn AuditProfile,
     ) -> Result<(), ConfigError> {
         if let Some(ext) = profile.auth_extension() {
-            ext.validate_provider_config(self).map_err(ConfigError)?;
+            ext.validate_provider_config(self, profile)
+                .map_err(ConfigError)?;
         }
         Ok(())
     }
 
     pub fn validate_provider_invariants(&self) -> Result<(), ConfigError> {
-        Ok(())
+        self.validate_provider_invariants_for_profile(&OpenProfile)
     }
 
     pub fn cost_cap_micro_usd_for_profile(

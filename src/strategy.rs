@@ -5,6 +5,7 @@
 
 use crate::agent::runner::{AgentSessionSpec, DEFAULT_MAX_TURNS, run_agent_session};
 use crate::audit::build_structural_directory_map;
+use crate::codex::CodexAuthExtension;
 use crate::config::{AGENT_ROLE, OPEN_ROLES};
 use crate::coverage::{MAX_COVERAGE_FILES, detect_polyglot_toolchains};
 use crate::domain::{CatalogBundle, open_catalog, purpose_model_id_for_audit_role};
@@ -16,7 +17,7 @@ use crate::paths::{NON_CODE_LANGUAGES, detect_language, excluded_reason};
 use crate::policies::generic_policy;
 use crate::profile::{
     AuditExecutionContext, AuditProfile, AuditStrategy, NeutralUnitScorer, NonSchema400Predicate,
-    StrategyOutcome, UnitRiskScorer,
+    ProviderAuthExtension, StrategyOutcome, UnitRiskScorer,
 };
 use crate::result::{
     STOP_BUDGET, STOP_DONE, STOP_ENGINE, STOP_INTERRUPTED, STOP_PROVIDER, STOP_TOKENS,
@@ -539,6 +540,29 @@ impl AuditStrategy for OpenBaselineStrategy {
                     repo_name,
                     parsed,
                 );
+                if let Some(ref b) = ctx.bus {
+                    for f in &findings {
+                        let (path, start_line) = f
+                            .primary_location()
+                            .map(|loc| (loc.path.clone(), loc.start_line))
+                            .unwrap_or_default();
+                        b.emit(AuditEvent::FindingDiscovered {
+                            severity: f.severity.clone(),
+                            title: f.title.clone(),
+                            path,
+                            start_line,
+                            cwe: f.cwe.clone(),
+                        });
+                    }
+                    b.emit(AuditEvent::BudgetSnapshot {
+                        committed_tokens: ctx.ledger.committed_tokens(),
+                        spent_micro_usd: ctx.ledger.spent_micro_usd(),
+                        hard_cap_micro_usd: ctx.ledger.hard_cost_cap_micro_usd,
+                        findings_count: findings.len(),
+                        calls_succeeded: ctx.ledger.calls_succeeded(),
+                        calls_failed: ctx.ledger.calls_failed(),
+                    });
+                }
             } else {
                 sessions_failed = 1;
                 if let Some(err) = outcome.error {
@@ -633,6 +657,7 @@ pub struct OpenProfile;
 
 static OPEN_STRATEGY: OpenBaselineStrategy = OpenBaselineStrategy;
 static NEUTRAL_SCORER: NeutralUnitScorer = NeutralUnitScorer;
+static CODEX_AUTH_EXT: CodexAuthExtension = CodexAuthExtension;
 
 impl AuditProfile for OpenProfile {
     fn tool_name(&self) -> &str {
@@ -700,6 +725,14 @@ impl AuditProfile for OpenProfile {
 
     fn strategy(&self) -> &dyn AuditStrategy {
         &OPEN_STRATEGY
+    }
+
+    fn auth_extension(&self) -> Option<&dyn ProviderAuthExtension> {
+        Some(&CODEX_AUTH_EXT)
+    }
+
+    fn auth_extension_arc(&self) -> Option<Arc<dyn ProviderAuthExtension>> {
+        Some(Arc::new(CodexAuthExtension))
     }
 }
 

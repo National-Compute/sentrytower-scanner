@@ -1484,3 +1484,458 @@ async fn open_retries_http_400_safety_filter_and_stops_on_param_schema_400() {
         "HTTP 400 param= schema error must fail on attempt 1 without retrying"
     );
 }
+
+#[tokio::test]
+async fn open_scanner_codex_auth_file_doctor_and_audit_e2e() {
+    use base64::Engine as _;
+
+    let header = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256"}"#);
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+        serde_json::to_vec(&json!({
+            "exp": 4_102_444_800i64,
+            "https://api.openai.com/auth": { "chatgpt_account_id": "acct-open-e2e" }
+        }))
+        .unwrap(),
+    );
+    let fake_jwt = format!("{header}.{payload}.sig-secret-tail");
+
+    let repo = TempDir::new().unwrap();
+    std::fs::create_dir_all(repo.path().join("src")).unwrap();
+    std::fs::write(repo.path().join("src/app.py"), "def ok(): return 1\n").unwrap();
+
+    let auth_dir = TempDir::new().unwrap();
+    let auth_path = auth_dir.path().join("auth.json");
+    std::fs::write(
+        &auth_path,
+        json!({
+            "tokens": {
+                "access_token": fake_jwt,
+                "refresh_token": "rt-open-e2e-secret",
+                "account_id": "acct-open-e2e",
+                "expires_at_ms": 4_102_444_800_000i64
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let bin = env!("CARGO_BIN_EXE_sentrytower-scanner").to_owned();
+    let xdg = TempDir::new().unwrap();
+    let auth_str = auth_path.to_str().unwrap().to_owned();
+    let xdg_str = xdg.path().to_str().unwrap().to_owned();
+    let fake_rg_path = xdg.path().join("fake-rg");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(&fake_rg_path, "#!/bin/sh\necho 'ripgrep 15.2.0'\n").unwrap();
+        std::fs::set_permissions(&fake_rg_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let fake_rg_str = fake_rg_path.to_str().unwrap().to_owned();
+
+    // 1. `sentrytower-scanner doctor --offline --json` reports codex ok without exposing secrets.
+    let bin_doc = bin.clone();
+    let auth_doc = auth_str.clone();
+    let xdg_doc = xdg_str.clone();
+    let doctor_out = tokio::task::spawn_blocking(move || {
+        let mut cmd = std::process::Command::new(bin_doc);
+        cmd.args(["doctor", "--offline", "--json"])
+            .env("SENTRYTOWER_MODEL", "codex/gpt-6.1-terra")
+            .env("SENTRYTOWER_CODEX_AUTH_PATH", auth_doc)
+            .env("XDG_CONFIG_HOME", xdg_doc)
+            .env_remove("OPENAI_CODEX_ACCESS_TOKEN")
+            .env_remove("CODEX_AUTH_JSON")
+            .env_remove("SENTRYTOWER_API_KEY")
+            .env_remove("OPENAI_API_KEY");
+        #[cfg(unix)]
+        cmd.env("SENTRYTOWER_RG", fake_rg_str);
+        cmd.output().expect("doctor")
+    })
+    .await
+    .expect("join");
+    let doctor_stdout = String::from_utf8_lossy(&doctor_out.stdout);
+    assert!(
+        doctor_out.status.success(),
+        "doctor status={:?} stdout={} stderr={}",
+        doctor_out.status,
+        doctor_stdout,
+        String::from_utf8_lossy(&doctor_out.stderr)
+    );
+    assert!(!doctor_stdout.contains(&fake_jwt));
+    assert!(!doctor_stdout.contains("rt-open-e2e-secret"));
+    let doctor_json: Value = serde_json::from_str(&doctor_stdout).expect("doctor json");
+    assert_eq!(doctor_json["version"], json!("1.0.1"));
+    let codex_chk = doctor_json["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "codex")
+        .expect("codex check present");
+    assert_eq!(codex_chk["status"], "ok");
+
+    // 2. End-to-end `sentrytower-scanner audit --model codex/gpt-6.1-terra` hits Responses endpoint.
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let seen_headers = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen_headers);
+    let srv = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let seen_req = Arc::clone(&seen_bg);
+            tokio::spawn(async move {
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 4096];
+                let mut header_end = None;
+                let mut content_len = 0usize;
+                loop {
+                    let Ok(n) = stream.read(&mut buf).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                    if header_end.is_none()
+                        && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+                    {
+                        header_end = Some(pos + 4);
+                        let hdr = String::from_utf8_lossy(&raw[..pos]);
+                        for line in hdr.lines() {
+                            if let Some((k, v)) = line.split_once(':')
+                                && k.trim().eq_ignore_ascii_case("content-length")
+                            {
+                                content_len = v.trim().parse().unwrap_or(0);
+                            }
+                        }
+                    }
+                    if let Some(h) = header_end
+                        && raw.len() >= h + content_len
+                    {
+                        break;
+                    }
+                }
+                let Some(h) = header_end else {
+                    return;
+                };
+                let head = String::from_utf8_lossy(&raw[..h]).into_owned();
+                seen_req.lock().unwrap().push(head);
+                let reply = json!({"findings": []}).to_string();
+                let ev1 = json!({"type": "response.output_text.delta", "delta": reply});
+                let ev2 = json!({
+                    "type": "response.completed",
+                    "response": {
+                        "model": "gpt-6.1-terra",
+                        "usage": {
+                            "input_tokens": 120,
+                            "output_tokens": 20,
+                            "input_tokens_details": { "cached_tokens": 0 }
+                        }
+                    }
+                });
+                let body = format!(
+                    "event: response.output_text.delta\ndata: {ev1}\n\nevent: response.completed\ndata: {ev2}\n\n"
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let out_dir = TempDir::new().unwrap();
+    let repo_str = repo.path().to_str().unwrap().to_owned();
+    let out_str = out_dir.path().to_str().unwrap().to_owned();
+    let base_url = format!("http://{addr}/backend-api/codex");
+    let audit_out = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(bin)
+            .args([
+                "audit",
+                &repo_str,
+                "--out",
+                &out_str,
+                "--model",
+                "codex/gpt-6.1-terra",
+                "--base-url",
+                &base_url,
+                "--max-cost-usd",
+                "1",
+                "--plain",
+                "--no-open",
+            ])
+            .env("SENTRYTOWER_CODEX_AUTH_PATH", auth_str)
+            .env("XDG_CONFIG_HOME", xdg_str)
+            .env_remove("OPENAI_CODEX_ACCESS_TOKEN")
+            .env_remove("CODEX_AUTH_JSON")
+            .env_remove("SENTRYTOWER_API_KEY")
+            .env_remove("OPENAI_API_KEY")
+            .output()
+            .expect("audit")
+    })
+    .await
+    .expect("join");
+    srv.abort();
+
+    assert!(
+        audit_out.status.success(),
+        "audit stderr={}",
+        String::from_utf8_lossy(&audit_out.stderr)
+    );
+    let headers = seen_headers.lock().unwrap();
+    assert!(!headers.is_empty());
+    let first_head = headers[0].to_ascii_lowercase();
+    assert!(first_head.contains("post /backend-api/codex/responses"));
+    assert!(first_head.contains("chatgpt-account-id: acct-open-e2e"));
+    let run_json: Value =
+        serde_json::from_str(&std::fs::read_to_string(out_dir.path().join("run.json")).unwrap())
+            .unwrap();
+    assert_eq!(run_json["status"], json!("complete"));
+    assert_eq!(
+        run_json["models"]["agent"],
+        json!("openai-codex/gpt-6.1-terra")
+    );
+}
+
+#[cfg(feature = "tui")]
+#[test]
+fn open_scanner_tui_renders_1_0_1_across_all_screens() {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use sentrytower_scanner::tui::render::{
+        render_home, render_live_audit, render_results, render_setup,
+    };
+    use sentrytower_scanner::tui::state::{
+        HomeState, LiveAuditState, ResultsViewState, SetupState,
+    };
+
+    let render_text = |w: u16, h: u16, f: &dyn Fn(&mut ratatui::Frame)| -> String {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|frame| f(frame)).unwrap();
+        let buf = t.backend().buffer();
+        let mut s = String::new();
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                s.push_str(buf[(x, y)].symbol());
+            }
+            s.push('\n');
+        }
+        s
+    };
+
+    let home = HomeState::new("openai-codex/gpt-6.1-terra".to_owned(), true, None).with_auth(
+        Some("Codex ✓".to_owned()),
+        Some("~/.codex/auth.json".to_owned()),
+    );
+    let setup = SetupState::new(None);
+    let live = LiveAuditState::new("demo-open").with_model("openai-codex/gpt-6.1-terra");
+    let results = ResultsViewState::new(
+        "./sentrytower-results".to_owned(),
+        "complete".to_owned(),
+        "agent".to_owned(),
+        Vec::new(),
+    );
+
+    for (w, h) in [(100, 32), (120, 36)] {
+        assert!(
+            render_text(w, h, &|f| render_home(f, &home)).contains("SentryTower Scanner 1.0.1")
+        );
+        assert!(render_text(w, h, &|f| render_setup(f, &setup)).contains("SentryTower Setup"));
+        assert!(render_text(w, h, &|f| render_live_audit(f, &live)).contains("demo-open"));
+        assert!(
+            render_text(w, h, &|f| render_results(f, &results)).contains("SentryTower Results")
+        );
+    }
+}
+
+#[cfg(feature = "tui")]
+#[test]
+fn open_tui_rejects_binary_nul_files_and_strips_escape_and_bidi_sequences() {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use sentrytower_scanner::events::AuditEvent;
+    use sentrytower_scanner::findings::ENGINE_AGENT;
+    use sentrytower_scanner::tui::render::{
+        render_home, render_live_audit, render_results, render_setup,
+    };
+    use sentrytower_scanner::tui::state::{
+        HomeState, LiveAuditState, ResultsViewState, SetupState,
+    };
+
+    let render_text = |w: u16, h: u16, f: &dyn Fn(&mut ratatui::Frame)| -> String {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|frame| f(frame)).unwrap();
+        let buf = t.backend().buffer();
+        let mut s = String::new();
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                s.push_str(buf[(x, y)].symbol());
+            }
+            s.push('\n');
+        }
+        s
+    };
+
+    let assert_clean_terminal_output = |rendered: &str, context: &str| {
+        for forbidden in [
+            '\x1b', '\x00', '\x07', '\r', '\x08', '\u{009b}', '\u{202A}', '\u{202B}', '\u{202C}',
+            '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+        ] {
+            assert!(
+                !rendered.contains(forbidden),
+                "{context} leaked forbidden char U+{:04X}",
+                forbidden as u32
+            );
+        }
+    };
+
+    let repo = TempDir::new().unwrap();
+    std::fs::create_dir_all(repo.path().join("src")).unwrap();
+    // 1. Binary NUL file must be rejected completely (empty snippet).
+    std::fs::write(
+        repo.path().join("src/blob.bin"),
+        b"\x00\xff\xfe\x1b[31mRAW_ESC\x07line1\n",
+    )
+    .unwrap();
+    // 2. Non-binary file containing ANSI escapes, BEL, and bidi override must be sanitized.
+    std::fs::write(
+        repo.path().join("src/evil.rs"),
+        "fn safe() {}\n\x1b[31mRED\x07\u{202e}evil\u{2066}\n",
+    )
+    .unwrap();
+
+    let bin_finding = OutputFinding {
+        rank: 1,
+        title: "\x1b[31mBinary\x07finding\u{202e}".to_owned(),
+        severity: "high".to_owned(),
+        cwe: vec!["CWE-79".to_owned()],
+        locations: vec![OutputLocation {
+            path: "src/blob.bin".to_owned(),
+            start_line: 1,
+            end_line: 1,
+            note: None,
+        }],
+        evidence: "\x07\x1b[31mevidence\r\x08\u{202e}".to_owned(),
+        exploit_conditions: "cond\x1b[2J\u{2067}trigger".to_owned(),
+        engine: ENGINE_AGENT.to_owned(),
+        route: "agent".to_owned(),
+        confidence: None,
+        verification_verdict: None,
+        verification_votes: None,
+        tier: 1,
+        verification_status: NOT_VERIFIED.to_owned(),
+        verification_reason: None,
+        unit: Some("unit\x1b[0m".to_owned()),
+    };
+    let mut text_finding = bin_finding.clone();
+    text_finding.rank = 2;
+    text_finding.locations[0].path = "src/evil.rs".to_owned();
+    text_finding.locations[0].start_line = 2;
+    text_finding.locations[0].end_line = 2;
+
+    let mut results = ResultsViewState::new(
+        "/tmp/out\x1b[31m".to_owned(),
+        "complete\x07".to_owned(),
+        "agent\x1b[0m".to_owned(),
+        vec![bin_finding, text_finding],
+    )
+    .with_details(
+        Some(1.5),
+        Some(10_000),
+        vec![("json".to_owned(), "findings\x07.json".to_owned())],
+        Some(repo.path().to_path_buf()),
+    );
+    assert!(
+        results.selected_snippet.is_empty(),
+        "binary NUL file must produce empty source snippet"
+    );
+    let bin_rendered = render_text(120, 36, &|f| render_results(f, &results));
+    assert!(!bin_rendered.contains("RAW_ESC"));
+    assert_clean_terminal_output(&bin_rendered, "results binary finding");
+
+    results.move_down();
+    assert!(!results.selected_snippet.is_empty());
+    let text_rendered = render_text(120, 36, &|f| render_results(f, &results));
+    assert!(text_rendered.contains("evil"));
+    assert_clean_terminal_output(&text_rendered, "results sanitized text snippet");
+
+    let home = HomeState::new(
+        "openai/gpt-6.1-terra".to_owned(),
+        true,
+        Some("summary\x1b[31m\u{202e}".to_owned()),
+    )
+    .with_repo(
+        "/tmp/repo\x07",
+        Some("main\x1b[31m\u{202e}".to_owned()),
+        Some(10),
+    )
+    .with_auth(Some("Key ✓".to_owned()), Some("env\x1b[31m".to_owned()));
+    assert_clean_terminal_output(&render_text(120, 36, &|f| render_home(f, &home)), "home");
+
+    let mut setup = SetupState::new(None);
+    setup.codex_source = Some("~/.codex/auth.json\x1b[31m\u{202e}".to_owned());
+    setup.codex_account_id = Some("acct\x07".to_owned());
+    setup.step = sentrytower_scanner::tui::state::SetupStep::Credentials;
+    assert_clean_terminal_output(&render_text(120, 36, &|f| render_setup(f, &setup)), "setup");
+
+    let mut live = LiveAuditState::new("repo\x1b[31m\u{202e}");
+    live.apply_event(AuditEvent::FindingDiscovered {
+        severity: "high".to_owned(),
+        title: "finding\x1b[31m\x07\u{202e}".to_owned(),
+        path: "src/evil.rs\x08".to_owned(),
+        start_line: 2,
+        cwe: vec!["CWE-79".to_owned()],
+    });
+    live.apply_event(AuditEvent::Warning("warn\x1b[31m\x07".to_owned()));
+    assert_clean_terminal_output(
+        &render_text(120, 36, &|f| render_live_audit(f, &live)),
+        "live audit",
+    );
+}
+
+#[tokio::test]
+async fn open_audit_honors_external_cancel_receiver() {
+    use sentrytower_scanner::audit::run_audit_with_profile_cancellable;
+    use sentrytower_scanner::strategy::OpenProfile;
+
+    let repo = TempDir::new().unwrap();
+    std::fs::create_dir_all(repo.path().join("src")).unwrap();
+    std::fs::write(repo.path().join("src/app.py"), "def ok(): return 1\n").unwrap();
+    let out = TempDir::new().unwrap();
+
+    let (base, srv, calls) =
+        spawn_mock_sse_server("src/app.py".to_owned(), "src/app.py".to_owned()).await;
+    let mut cfg = load_config(&ConfigOverrides {
+        base_url: Some(base),
+        max_cost_micro_usd: Some(1_000_000),
+        wall_clock_seconds: Some(60),
+        ..ConfigOverrides::default()
+    })
+    .unwrap();
+    cfg.provider.require_api_key = false;
+
+    let (_tx, rx) = tokio::sync::watch::channel(true);
+    let outcome = run_audit_with_profile_cancellable(
+        &cfg,
+        &AuditRequest {
+            repository: repo.path().to_path_buf(),
+            out_dir: out.path().to_path_buf(),
+            formats: vec![OutputFormat::Json],
+            sarif_category: DEFAULT_CATEGORY.to_owned(),
+            sarif_path_prefix: String::new(),
+            change: None,
+            fail_on: None,
+            quiet: true,
+            verbose: false,
+        },
+        None,
+        false,
+        Some(rx),
+        &OpenProfile,
+    )
+    .await
+    .expect("cancelled audit returns structured outcome");
+    srv.abort();
+
+    assert_ne!(outcome.exit_code, EXIT_OK);
+    assert_eq!(outcome.run["result"]["stop_reason"], json!("interrupted"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}

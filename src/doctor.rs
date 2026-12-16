@@ -95,6 +95,20 @@ pub fn check_key_for_profile(config: &Config, profile: &dyn AuditProfile) -> Doc
     if let Some(ext) = profile.auth_extension()
         && ext.handles_model(&config.default_model)
     {
+        if crate::codex::is_openai_codex_model(&config.default_model) {
+            let status = crate::codex::codex_auth_status();
+            if status.needs_relogin() {
+                return DoctorCheck::new(
+                    "api key",
+                    FAIL,
+                    format!(
+                        "Codex OAuth in {} is expired and has no refresh token",
+                        status.source.as_deref().unwrap_or("Codex credentials")
+                    ),
+                    Some(ext.doctor_unauthenticated_hint()),
+                );
+            }
+        }
         return match ext.credential_source(config) {
             Some(src) => {
                 DoctorCheck::new("api key", OK, ext.doctor_authenticated_detail(&src), None)
@@ -151,6 +165,48 @@ pub fn check_key_for_profile(config: &Config, profile: &dyn AuditProfile) -> Doc
 
 pub fn check_key(config: &Config) -> DoctorCheck {
     check_key_for_profile(config, &OpenProfile)
+}
+
+pub fn check_codex_for_profile(config: &Config, profile: &dyn AuditProfile) -> Option<DoctorCheck> {
+    profile.auth_extension()?;
+    let status = crate::codex::codex_auth_status();
+    let check = if let Some(ref src) = status.source {
+        if status.needs_relogin() {
+            let sev = if crate::codex::is_openai_codex_model(&config.default_model) {
+                FAIL
+            } else {
+                WARN
+            };
+            DoctorCheck::new(
+                "codex",
+                sev,
+                format!("Codex OAuth in {src} is expired and has no refresh token"),
+                Some("run `codex login` or export OPENAI_CODEX_ACCESS_TOKEN=<token>"),
+            )
+        } else if status.is_expired && status.has_refresh_token {
+            DoctorCheck::new(
+                "codex",
+                OK,
+                format!("Codex OAuth in {src} (access token expired; refresh token present)"),
+                None,
+            )
+        } else {
+            DoctorCheck::new(
+                "codex",
+                OK,
+                format!("Codex OAuth found in {src} (the value is not shown)"),
+                None,
+            )
+        }
+    } else {
+        DoctorCheck::new(
+            "codex",
+            SKIP,
+            "not signed in (~/.codex/auth.json not found)",
+            None,
+        )
+    };
+    Some(check)
 }
 
 pub async fn check_endpoint_for_profile(
@@ -242,6 +298,9 @@ pub async fn run_checks_with_profile(
         check_rg(config),
         check_key_for_profile(config, profile),
     ];
+    if let Some(codex_check) = check_codex_for_profile(config, profile) {
+        checks.push(codex_check);
+    }
     if offline {
         checks.push(DoctorCheck::new("endpoint", SKIP, "offline", None));
     } else {
