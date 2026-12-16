@@ -4,8 +4,8 @@
 
 ## Checklist
 
-- [ ] `make lint` and `make test` pass.
-- [ ] Tests cover the change.
-- [ ] The change does not change a model request, a prompt, a policy or an engine parameter; or the description says so, and the golden fixtures (`make golden`) and `CHANGELOG.md` show it. Such a change leaves the benchmarked configuration and needs a new benchmark before it can be the default.
-- [ ] No key, no customer code and no content of an agent session is in the change, in a test fixture or in a log.
-- [ ] The documentation (`README.md`, `docs/`) and `CHANGELOG.md` are up to date.
+- [ ] `cargo fmt --check`, `cargo clippy --no-default-features --all-targets -- -D warnings`, and `cargo clippy --features tui --all-targets -- -D warnings` pass.
+- [ ] `cargo test --no-default-features --all-targets` and `cargo test --features tui --all-targets` pass.
+- [ ] New tests cover the change using offline mock endpoints and synthetic fixtures.
+- [ ] No API key, customer source code, or model response text appears in the diff, tests, or logs.
+- [ ] `README.md`, `CHANGELOG.md`, and `SECURITY.md` match the changed behavior.

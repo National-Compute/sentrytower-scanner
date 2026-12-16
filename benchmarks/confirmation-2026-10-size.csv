@@ -1,3 +1,0 @@
-repository_size,comparison,difference_pp,ci90_low,ci90_high,significant
-under 1000 files,SentryTower hybrid minus Piolium,24.0,15.3,32.5,true
-1000 to 9999 files,SentryTower hybrid minus Piolium,7.5,-5.7,21.7,false

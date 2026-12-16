@@ -4,184 +4,49 @@
 
 | Version | Security fixes |
 | --- | --- |
-| 0.2.x | Yes |
-| 0.1.x | No |
+| 1.0.x | Yes |
+| < 1.0 | No |
 
-A fix goes into a new patch release of the supported version. The fix
-covers the command line, the GitHub Action and the container image of that
-release.
+Security fixes ship as patch releases on the `1.0.x` line on crates.io and GitHub.
 
 ## Report a vulnerability
 
-Do not report a vulnerability of SentryTower in a public issue.
+Do not report a vulnerability in `sentrytower-scanner` in a public issue or pull request.
 
-Use the private vulnerability reporting of GitHub for this repository: the
-**Report a vulnerability** button on the Security tab, or the form at
-[github.com/National-Compute/sentrytower-scanner/security/advisories/new](https://github.com/National-Compute/sentrytower-scanner/security/advisories/new).
-Only the maintainers can read the report.
+Use GitHub private vulnerability reporting on this repository: open the Security tab and select **Report a vulnerability**, or visit [github.com/National-Compute/sentrytower-scanner/security/advisories/new](https://github.com/National-Compute/sentrytower-scanner/security/advisories/new). Only the maintainers can read the report.
 
-Give the version (`sentrytower version`), how you run SentryTower (the
-command line, the container image or the GitHub Action), the steps to
-reproduce and the effect. Do not send a key, private source code or the
-content of an agent session.
+Include the output of `sentrytower-scanner version --json`, the command and non-secret flags you ran, the steps to reproduce, and the effect. Do not send API keys, private source code, or model transcripts.
 
-The maintainers confirm the report within 5 working days, and they keep you
-informed until a fix is available. They publish a security advisory with
-the fix, and they credit you when you agree.
+The maintainers acknowledge reports within 5 working days and share status updates until a fix ships. Maintainers publish a security advisory with the patch release and credit reporters who agree.
 
 ## Scope
 
-These parts of this repository are in scope:
+This policy covers the `sentrytower-scanner` binary and `sentrytower_scanner` Rust crate (`src/`, `prompts/`, `schemas/`, and `data/`).
 
-- the command line `sentrytower` (the Python package in `src/`);
-- the GitHub Action (`action.yml` and its helper `scripts/github_action.py`);
-- the container image `ghcr.io/national-compute/sentrytower` of
-  `docker/Dockerfile`, with the pinned components as the image uses them.
+Security issues in `sentrytower-scanner` include:
 
-A vulnerability of SentryTower is, for example:
+- a path or symlink in an audited repository that allows `read`, `ls`, `find`, or `grep` to inspect files outside the repository root or inside `.git`;
+- leakage of a provider API key or credential into `run.json`, output reports, logs, or outgoing provider error diagnostics;
+- output writes to `--out` that follow a symbolic link or write to a non-regular file;
+- report output (`report.html`, `report.md`, `findings.sarif`, or terminal progress output) that executes script content or injects terminal control sequences from model output or repository filenames.
 
-- a way for the audited repository to make SentryTower read or send data
-  outside the repository, run a command, or change a file;
-- a leak of the provider key into a log, an output file, an error message or
-  the environment of an engine process;
-- a way for another local process to use the model gateway of a run;
-- a SARIF or report output that executes content in a viewer;
-- a way for the GitHub Action to show the findings of a public repository
-  (titles, files, lines or evidence) to its readers without the input
-  `public-findings`.
+The items below are tracked as normal issues or upstream issues rather than vulnerabilities in `sentrytower-scanner`:
 
-These are not vulnerabilities of SentryTower:
+- missed findings or false alarms produced by the configured language model (report with a minimal synthetic example);
+- vulnerabilities inside an external `rg` binary on `PATH` or inside an upstream model provider service;
+- model provider data retention outside `us_residency` or custom `[policies."<model>"]` rules.
 
-- A finding that SentryTower misses or reports wrongly. Report it as a
-  normal issue, with a public example.
-- A vulnerability of a component (the Pi CLI, Node.js, Python, ripgrep, fd
-  or a base image) that SentryTower does not make worse. Report it to that
-  project. Tell us when the image holds a version with a known
-  vulnerability.
-- What the model provider does with the requests. Its data policy applies.
-  On the built-in routes, SentryTower asks OpenRouter for the endpoints of an allowlist that
-  do not store or train on the data (`data_collection: "deny"`).
+## Threat model and sandbox guarantees
 
-## Threat model
+`sentrytower-scanner` treats every file inside the audited repository as untrusted input and isolates host credentials, output paths, and tool execution from repository contents.
 
-SentryTower reads code that it does not trust and sends it to a model
-endpoint that you choose. It protects your key, your computer and your
-other data from the audited code.
+- **Memory safety (`#![forbid(unsafe_code)]`):** The `sentrytower-scanner` crate and the `allen` `1.7.0` runtime crates enforce `#![forbid(unsafe_code)]`.
+- **Confined read-only tools:** During an audit, the model receives only four read-only tools (`read`, `ls`, `find`, and `grep`) backed by `ConfinedRepoRoot`. `RelPath::parse` rejects null bytes, backslashes, `..` traversal, and absolute paths; `walk_confined` checks every path component with `symlink_metadata`, rejects symbolic links inside the repository, verifies canonical paths stay under the canonical repository root, blocks `.git`, caps individual reads at 16 MiB, and caps tool output at 50 KiB.
+- **No repository code execution or local config loading:** `sentrytower-scanner` never executes build scripts, hooks, tests, or binaries inside the audited repository, and never reads configuration files from inside the audited repository. Configuration loads only from built-in defaults, an explicit `--config` path, `SENTRYTOWER_CONFIG`, `~/.config/sentrytower/`, `SENTRYTOWER_*` environment variables, and CLI flags.
+- **Credential protection and redaction:** TOML configuration files reject secret key names (`api_key`, `token`, `secret`, `password`, `authorization`, `bearer`) and secret-bearing headers under `[provider.headers]`. In TUI builds, saved credentials live in `~/.config/sentrytower/credentials` with `0700` directory and `0600` file permissions (or macOS Keychain when configured) and are excluded from `--no-default-features` headless builds. Outgoing prompt payloads pass through `ScannerRedactionHook` (`data/credential-shapes.json`) and a secret tripwire check before transmission.
+- **Symlink-safe atomic outputs:** Before any model call runs, `validate_out_dir` rejects symbolic links at `--out`, symbolic links along any path segment inside the repository, and existing non-regular files at output targets (`run.json`, `findings.json`, `findings.sarif`, `report.md`, `report.html`). Outputs write to temporary PID-scoped staging files and rename atomically.
+- **Report and terminal escaping:** `report.html` HTML-escapes all model text, paths, and run metadata and sets `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'`. `report.md` escapes Markdown and HTML metacharacters and strips control characters other than tabs and newlines. `findings.sarif` escapes Markdown bracket sequences in messages.
+- **Bounded execution and US residency:** Runs enforce exact integer `MicroUsd` cost caps, token ceilings, and wall-clock deadlines. When `us_residency = true` is enabled on OpenRouter or OpenAI routes, requests use `allen-model` residency checks and allowlists from `data/provider-headquarters.json`.
+- **No telemetry:** `sentrytower-scanner` sends requests only to the model endpoint you configure (`https://us.api.openai.com/v1` by default, or `--base-url`). No telemetry, crash reporting, or update checks leave the process.
 
-- **The audited repository is untrusted.** Its code and its text can try to
-  instruct the model (prompt injection). The agents have four read-only
-  tools: `read`, `grep`, `find` and `ls`. They have no shell, no write tool,
-  no web tool and no other extension. The gateway removes each server-side
-  tool (for example web search) from each request. A repository guard
-  refuses each tool path outside the repository after symbolic links, for
-  example `/proc/1/environ`, a home folder, or a link in the repository that
-  points out of it. The tools also reach the documentation of the Pi
-  package. One write can happen at the start of an agent session: Pi
-  1.5.0 renames a folder `.pi/commands` of the repository to `.pi/prompts`
-  when no `.pi/prompts` exists (a migration of Pi). The migration runs at
-  the start of Pi, before Pi reads any settings, so `--no-approve` does not
-  stop it. It stays in the repository's own `.pi` folder, and the
-  read-only mount of the container image and the GitHub Action prevents
-  it; to keep a working copy unchanged, audit a copy or use the image.
-- **No program of the repository runs.** SentryTower never runs a program
-  of the audited repository and never reads a configuration file from it.
-  A tool path (`[tools]`, `SENTRYTOWER_RG` and similar) in the repository is
-  a usage error. The Python processes of the engines run in the repository
-  folder without it on the module path (`-P`, `PYTHONSAFEPATH`), so a module
-  of the repository is never imported. Give the configuration with
-  `--config` or `SENTRYTOWER_CONFIG`.
-- **The key stays in the parent process.** The key comes from the
-  environment (`SENTRYTOWER_API_KEY` or `OPENROUTER_API_KEY`) or from the
-  keychain of your user, never from a file. The engines get the URL of a
-  loopback gateway and a random credential of the run, never the key. The
-  environment of each engine process holds no variable whose name looks
-  like a secret, no key variable of the configuration, no value that holds
-  the key, no URL with a password, and no proxy setting. On Linux the
-  parent process is not dumpable, so another process of the same user
-  cannot read its memory or its environment.
-- **The gateway listens on the loopback address only.** It serves model
-  calls only as `POST /chat/completions` with the credential of the run,
-  and only for the models of the run. It also answers `GET /budget`
-  with the credential (the money of the run, numbers only) and
-  `GET /healthz` (a status). It enforces the token ceiling and the cost
-  cap of the run on the usage that the provider reports. After the
-  provider refuses the key, the account or the route (HTTP 401, 402, 403
-  or 404), it sends no more upstream calls in that run.
-- **No program of the repository runs through PATH.** The engines, the
-  agent sessions, Pi and its tools get only the absolute PATH entries
-  outside the audited repository (an empty entry, `.` or
-  `node_modules/.bin` would name a folder of the repository). The program
-  lookups of the parent read only the absolute entries and run each
-  program by its absolute path. The search paths of code (PYTHONPATH,
-  NODE_PATH, LD_LIBRARY_PATH and the DYLD search paths) keep the same
-  entries, and NODE_OPTIONS, RIPGREP_CONFIG_PATH, LD_PRELOAD, LD_AUDIT and
-  DYLD_INSERT_LIBRARIES do not reach the engines.
-- **No write goes through a link.** The output folder must not be a
-  symbolic link, no folder on its path inside the audited repository may
-  be a link, and it must belong to the user of the run; a link or another
-  file that is not a regular file at the name of an output file is
-  refused. Each refusal is exit code 2, before any model call. Each file is
-  written to a new private staging file and renamed in one step, so a link
-  at a final name is replaced, never followed. The same link rule applies
-  to the state folder (`--state-dir`, `SENTRYTOWER_STATE_DIR`), and
-  `sentrytower last` opens only regular files of a folder with no link on
-  its path.
-- **No control character reaches the terminal.** Each control character
-  (C0, DEL, C1, and the bidirectional embeddings, overrides and isolates)
-  of model text, of file names of the repository and of error messages is
-  written as `?`, so a finding or a file name cannot move the cursor, set
-  the window title or write the clipboard. `report.md` keeps only its line
-  feeds and tabs, so `cat report.md` is safe too.
-- **Model text is text in the reports.** `report.html` escapes each text
-  of the model, the repository and the run. `report.md` escapes each
-  Markdown and HTML character of them, so a Markdown viewer shows no HTML,
-  link text, image, heading, list or table of a finding. `findings.sarif`
-  escapes the square brackets of its messages, so a SARIF viewer shows no
-  link of a finding.
-- **The outputs hold no key and no prompt.** `run.json` holds numbers,
-  codes, model IDs and paths, and after a provider refusal the cleaned
-  error message of the provider (at most 200 characters, never with
-  request text). The findings files hold the findings: each is a claim of
-  a language model about the audited code. The run state (`--keep-state`)
-  holds the agent sessions, which hold code: treat it as source code.
-- **The code goes to the configured endpoint only.** SentryTower sends no
-  telemetry and makes no update check, and each agent session runs Pi with
-  `PI_OFFLINE=1`. The built-in OpenRouter routes set
-  `data_collection: "deny"`
-  ([where your code goes](README.md#where-your-code-goes)).
-
-The container image adds these layers, and the GitHub Action and
-`docker-compose.yml` use them:
-
-- the repository mounted read only (`/workspace/repo:ro`);
-- a read-only root file system, with a `tmpfs` for `/home/dev` (the run
-  state) and `/tmp`;
-- no capabilities (`--cap-drop ALL`) and `no-new-privileges`;
-- a non-root user.
-
-Also limit the network access of the container to the model endpoint:
-`docker-compose.yml` uses an egress proxy with an allowlist, and Kubernetes
-can use a NetworkPolicy ([docs/deployment.md](docs/deployment.md#hardening)).
-A GitHub-hosted runner has no egress restriction.
-
-In the container, the key is in the environment of the container, as for
-each secret that a container gets. The repository guard keeps it out of
-reach of the agent tools.
-
-The GitHub Action adds these rules:
-
-- The key goes from the input `api-key` into the environment of the
-  container only, never onto a command line.
-- On `pull_request_target`, the Action refuses the input `config`, because
-  the file would come from the checked-out code of the pull request.
-- The inputs `path` and `config` must be in the workspace.
-- On a public repository, every reader can see the job summary, the
-  annotations and the log, and can download the workflow artifacts. So the
-  Action shows counts only there, puts only `run.json` into the artifact,
-  and uploads the SARIF file only for a run of the default branch (GitHub
-  shows the alert list of a repository to people with write access only,
-  but the alerts of a pull request to every reader). The input
-  `public-findings` turns the details on.
-
-Each finding is a claim of a language model. Confirm it in the code before
-you act on it. An empty result is not a proof that the code is safe.
+Language-model findings are unverified claims until an engineer inspects the cited code. An audit with zero findings does not prove a repository is free of defects.

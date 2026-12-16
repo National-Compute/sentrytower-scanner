@@ -1,22 +1,22 @@
 name: Feature request
-description: Propose a change or a new feature.
+description: Propose a change or a new capability.
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: The problem
-      description: What do you want to do that SentryTower does not support?
+      label: Problem
+      description: What workflow or check does sentrytower-scanner currently miss?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: The proposal
-      description: A change of the engines or of the model requests needs a new benchmark before it can be the default.
+      label: Proposal
+      description: Describe the CLI, library API, or output change you need.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives that you considered
+      label: Alternatives considered

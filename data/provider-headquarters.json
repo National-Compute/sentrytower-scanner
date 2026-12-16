@@ -1,0 +1,20 @@
+{
+  "about": "Provider headquarters registry for OpenRouter and US residency enforcement (`provider.us_residency` + `zdr: true`). Keys match OpenRouter provider slugs.",
+  "hosted": "United States",
+  "providers": {
+    "alibaba": "China",
+    "anthropic": "United States",
+    "atlas-cloud": "United States",
+    "baseten": "United States",
+    "deepinfra": "United States",
+    "deepseek": "China",
+    "fireworks": "United States",
+    "gmicloud": "United States",
+    "moonshotai": "China",
+    "novita": "United States",
+    "openai": "United States",
+    "streamlake": "China",
+    "together": "United States",
+    "z-ai": "China"
+  }
+}
