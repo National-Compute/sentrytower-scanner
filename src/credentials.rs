@@ -140,3 +140,33 @@ pub fn save_macos_keychain(api_key: &str) -> Result<(), String> {
 pub fn save_macos_keychain(_api_key: &str) -> Result<(), String> {
     Err("system keychain storage is available on macOS only".to_owned())
 }
+
+/// Non-secret summary of locally available credentials across supported providers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CredentialSummary {
+    pub codex_source: Option<String>,
+    pub codex_needs_relogin: bool,
+    pub openai_env: bool,
+    pub openrouter_env: bool,
+    pub generic_env: bool,
+    pub stored_file_or_keychain: Option<String>,
+}
+
+/// Detects available local credentials without returning any secret token values.
+#[must_use]
+pub fn detect_provider_credential_summary(use_keychain: bool) -> CredentialSummary {
+    let codex = crate::codex::codex_auth_status();
+    let has_nonempty_env = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .is_some_and(|v| !v.trim().is_empty())
+    };
+    CredentialSummary {
+        codex_source: codex.source.clone(),
+        codex_needs_relogin: codex.needs_relogin(),
+        openai_env: has_nonempty_env("OPENAI_API_KEY"),
+        openrouter_env: has_nonempty_env("OPENROUTER_API_KEY"),
+        generic_env: has_nonempty_env("SENTRYTOWER_API_KEY"),
+        stored_file_or_keychain: read_stored_api_key(use_keychain).map(|(_, src)| src),
+    }
+}

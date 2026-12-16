@@ -1,6 +1,6 @@
 # Contributing to SentryTower Scanner
 
-Thank you for contributing. This guide covers local setup, code rules, and verification checks for the `1.0.0` Rust crate.
+Thank you for contributing. This guide covers local setup, code rules, and verification checks for the `1.0.x` Rust crate.
 
 By contributing, you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report security vulnerabilities privately under [SECURITY.md](SECURITY.md).
 

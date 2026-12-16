@@ -38,15 +38,29 @@ pub trait ProviderAuthExtension: Send + Sync {
         catalog: &'a CatalogBundle,
         model_id_or_alias: &str,
     ) -> Option<&'a CatalogModelEntry>;
-    fn requires_standard_api_key(&self, config: &Config, route: Option<&str>) -> bool;
-    fn uses_custom_credential_route(&self, config: &Config, route: Option<&str>) -> bool;
+    fn requires_standard_api_key(
+        &self,
+        config: &Config,
+        route: Option<&str>,
+        profile: &dyn AuditProfile,
+    ) -> bool;
+    fn uses_custom_credential_route(
+        &self,
+        config: &Config,
+        route: Option<&str>,
+        profile: &dyn AuditProfile,
+    ) -> bool;
     fn credential_source(&self, config: &Config) -> Option<String>;
     fn missing_credential_message(&self) -> &'static str;
     fn settings_key_hint(&self) -> &'static str;
     fn doctor_authenticated_detail(&self, source: &str) -> String;
     fn doctor_unauthenticated_detail(&self) -> &'static str;
     fn doctor_unauthenticated_hint(&self) -> &'static str;
-    fn validate_provider_config(&self, config: &Config) -> Result<(), String>;
+    fn validate_provider_config(
+        &self,
+        config: &Config,
+        profile: &dyn AuditProfile,
+    ) -> Result<(), String>;
     fn validate_model_policy(
         &self,
         model_id: &str,
@@ -55,7 +69,8 @@ pub trait ProviderAuthExtension: Send + Sync {
     fn build_upstream(
         &self,
         config: &Config,
-        catalog: &CatalogBundle,
+        policies: &BTreeMap<String, ModelPolicy>,
+        profile: &dyn AuditProfile,
     ) -> Result<Option<CustomUpstreamBundle>, String>;
     fn prepare_request(
         &self,

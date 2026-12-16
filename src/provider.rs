@@ -848,7 +848,7 @@ impl MeteredProvider {
 
         let auth_extension = profile.auth_extension_arc();
         let custom_upstream = if let Some(ref ext) = auth_extension {
-            match ext.build_upstream(config, profile.catalog())? {
+            match ext.build_upstream(config, &policies, profile)? {
                 Some((upstream, extra_secrets)) => {
                     tripwire_secrets.extend(extra_secrets);
                     Some(upstream)

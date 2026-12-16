@@ -50,8 +50,12 @@ jobs:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --no-deps --all-features
       - name: Tests (--no-default-features)
+        env:
+          CODEX_HOME: ${{ runner.temp }}/nonexistent-codex-home-ci
         run: cargo test --no-default-features --all-targets
       - name: Tests (--features tui)
+        env:
+          CODEX_HOME: ${{ runner.temp }}/nonexistent-codex-home-ci
         run: cargo test --features tui --all-targets
       - name: Package dry-run check
         run: |

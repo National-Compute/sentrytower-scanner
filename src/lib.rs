@@ -7,6 +7,7 @@ pub mod budget;
 pub mod budget_hook;
 pub mod change;
 pub mod cli;
+pub mod codex;
 pub mod config;
 pub mod coverage;
 #[cfg(feature = "tui")]
