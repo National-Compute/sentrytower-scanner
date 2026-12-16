@@ -1,0 +1,16 @@
+{
+  "about": "Open-source default model assignments for sentrytower-scanner.",
+  "schemaVersion": 1,
+  "purposes": {
+    "code_audit_default": {
+      "description": "Default model for security code audit runs.",
+      "modelAlias": "gpt-6.1-terra",
+      "reasoningEffort": "medium"
+    },
+    "code_audit_agent": {
+      "description": "Default whole-repository agent session model.",
+      "modelAlias": "gpt-6.1-terra",
+      "reasoningEffort": "medium"
+    }
+  }
+}

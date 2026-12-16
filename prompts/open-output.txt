@@ -1,0 +1,21 @@
+Stop calling tools and return ONLY one valid JSON object matching the schema:
+{
+  "findings": [
+    {
+      "title": "Short defect summary",
+      "severity": "critical | high | medium | low",
+      "cwe": ["CWE-XXX"],
+      "locations": [
+        {
+          "path": "relative/path",
+          "line_start": 1,
+          "line_end": 5,
+          "note": "Exact defective expression or missing check"
+        }
+      ],
+      "evidence": "Direct code references and exact 1-based line numbers observed in read files, including caller-to-sink path and missing guard.",
+      "trigger_conditions": "Factual input or state that reaches the defective branch without validation."
+    }
+  ]
+}
+If no confirmed defects were found, return {"findings": []}. Output valid JSON only, with no surrounding prose.

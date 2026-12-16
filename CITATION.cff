@@ -1,26 +1,25 @@
 cff-version: 1.2.0
-message: If you use SentryTower, please cite it with these metadata.
-title: "SentryTower: size-routed LLM security audits of source repositories"
+message: If you use SentryTower Scanner, please cite it with these metadata.
+title: "SentryTower Scanner: read-only Rust security audit CLI"
 type: software
 authors:
   - name: The SentryTower Authors
-version: 0.2.1
-date-released: 2026-11-23
+version: 1.0.0
+date-released: 2026-12-16
 license:
   - Apache-2.0
   - MIT
 repository-code: https://github.com/National-Compute/sentrytower-scanner
+url: https://sentrytower.com
 abstract: >-
-  SentryTower is an LLM security-audit harness. It counts the files of a
-  repository and sends it to a funnel engine (1,000 files or fewer) or to a
-  single agent (more). In its authors' own pre-registered test on the 117
-  fresh security advisories with answer keys, an earlier internal build with
-  GLM 5.3 Flash detected 29.1% of the vulnerabilities against 11.1% for
-  Piolium, with the same model, budget and sandbox; the test does not
-  measure a release or its default model.
+  SentryTower Scanner is an open-source static security audit CLI and Rust
+  library built on allen 1.7.0. An agent inspects source repositories through
+  confined read-only tools under integer MicroUsd, token, and wall-clock caps
+  and writes run.json, findings.json, findings.sarif, report.md, and
+  report.html.
 keywords:
   - security
-  - vulnerability detection
-  - large language models
-  - static analysis
-  - SARIF
+  - static-analysis
+  - vulnerability-detection
+  - rust
+  - sarif

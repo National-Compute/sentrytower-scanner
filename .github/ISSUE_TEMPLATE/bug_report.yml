@@ -1,24 +1,24 @@
 name: Bug report
-description: SentryTower does not work as the documentation says.
+description: Report a bug in sentrytower-scanner.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Do not report a vulnerability of SentryTower here: use the private form of the security policy (SECURITY.md).
-        Do not paste source code of a private repository, a key, or the content of an agent session.
+        Do not report a security vulnerability in sentrytower-scanner here. Use the private vulnerability form in SECURITY.md instead.
+        Do not paste API keys, private source code, or model responses.
   - type: input
     id: version
     attributes:
       label: Version
-      description: The output of `sentrytower version`.
+      description: Output of `sentrytower-scanner version --json`.
     validations:
       required: true
   - type: dropdown
-    id: deployment
+    id: install
     attributes:
-      label: Deployment
-      options: [Container image, pipx or uv, GitHub Action, GitLab CI, Other]
+      label: Install method
+      options: [crates.io (cargo install), Built from source, GitHub Actions, Rust library crate, Other]
     validations:
       required: true
   - type: textarea
@@ -31,17 +31,17 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: The command, the configuration without secrets, and a small public repository when possible.
+      description: Exact command, non-secret configuration, and a small synthetic repository when possible.
     validations:
       required: true
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `sentrytower doctor --offline`
-      render: text
+      label: Output of `sentrytower-scanner doctor --offline --json`
+      render: json
   - type: textarea
     id: run
     attributes:
       label: Relevant part of run.json
-      description: run.json holds numbers and codes, no prompt or answer text. Remove the repository path if it is private.
+      description: Redact any private repository name if needed.
       render: json

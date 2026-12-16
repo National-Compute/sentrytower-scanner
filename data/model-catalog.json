@@ -1,0 +1,476 @@
+{
+  "about": "Open-source model catalog and US provider residency configuration for sentrytower-scanner. All currency fields use exact integer micro-USD per million tokens.",
+  "schemaVersion": 1,
+  "inputOverheadTokens": 4096,
+  "refusedRequestKeys": [
+    "routes",
+    "plugins",
+    "transforms",
+    "reasoning_effort",
+    "thinking",
+    "enable_thinking",
+    "thinking_token_budget",
+    "models",
+    "route",
+    "web_search_options",
+    "preset"
+  ],
+  "models": [
+    {
+      "alias": "gpt-6.1-terra",
+      "id": "openai/gpt-6.1-terra",
+      "displayName": "GPT-6.1 Terra",
+      "label": "gpt-6.1-terra",
+      "family": "openai",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": true,
+      "contextWindowTokens": 1050000,
+      "maxOutputTokens": 128000,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 1100000,
+        "cachedInput": 55000,
+        "cacheWrite": 1100000,
+        "output": 5500000
+      },
+      "route": {
+        "only": [
+          "openai"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_completion_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": true,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "gpt-6.2-sol",
+      "id": "openai/gpt-6.2-sol",
+      "displayName": "GPT-6.2 Sol",
+      "label": "gpt-6.2-sol",
+      "family": "openai",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": true,
+      "contextWindowTokens": 1050000,
+      "maxOutputTokens": 128000,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 2200000,
+        "cachedInput": 110000,
+        "cacheWrite": 2200000,
+        "output": 11000000
+      },
+      "route": {
+        "only": [
+          "openai"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_completion_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": true,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "deepseek-v4-flash",
+      "id": "deepseek/deepseek-v4-flash-0731",
+      "displayName": "DeepSeek V4 Flash (0731)",
+      "label": "deepseek-v4-flash",
+      "family": "deepseek",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 1048576,
+      "maxOutputTokens": 393216,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 130000,
+        "cachedInput": 28000,
+        "cacheWrite": 130000,
+        "output": 270000
+      },
+      "route": {
+        "only": [
+          "streamlake/fp8",
+          "deepinfra",
+          "baseten"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": false,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "deepseek-v4.1-flash",
+      "id": "deepseek/deepseek-v4.1-flash-1017",
+      "displayName": "DeepSeek V4.1 Flash (1017)",
+      "label": "deepseek-v4.1-flash",
+      "family": "deepseek",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": true,
+      "contextWindowTokens": 1024000,
+      "maxOutputTokens": 65536,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 600000,
+        "cachedInput": 14000,
+        "cacheWrite": 600000,
+        "output": 2400000
+      },
+      "route": {
+        "only": [
+          "deepseek",
+          "streamlake/fp8",
+          "deepinfra",
+          "fireworks",
+          "together",
+          "baseten"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": false,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    {
+      "alias": "kimi-k3",
+      "id": "moonshotai/kimi-k3",
+      "displayName": "Kimi K3",
+      "label": "kimi-k3",
+      "family": "moonshot",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 1048576,
+      "maxOutputTokens": 131072,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 3000000,
+        "cachedInput": 300000,
+        "cacheWrite": 3000000,
+        "output": 15000000
+      },
+      "route": {
+        "only": [
+          "moonshotai"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": false,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "glm-5.3",
+      "id": "z-ai/glm-5.3",
+      "displayName": "GLM 5.3",
+      "label": "glm-5.3",
+      "family": "zhipu",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 1048576,
+      "maxOutputTokens": 131072,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 2100000,
+        "cachedInput": 390000,
+        "cacheWrite": 2100000,
+        "output": 6600000
+      },
+      "route": {
+        "only": [
+          "z-ai/fp8",
+          "deepinfra",
+          "fireworks",
+          "together",
+          "baseten"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": true,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "glm-5.3-flash",
+      "id": "z-ai/glm-5.3-flash",
+      "displayName": "GLM 5.3 Flash",
+      "label": "glm-5.3-flash",
+      "family": "zhipu",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": true,
+      "contextWindowTokens": 1310720,
+      "maxOutputTokens": 131072,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 225000,
+        "cachedInput": 45000,
+        "cacheWrite": 225000,
+        "output": 750000
+      },
+      "route": {
+        "only": [
+          "z-ai/fp8",
+          "deepinfra",
+          "fireworks",
+          "together",
+          "baseten"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": true,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 240,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "qwen3.8-max",
+      "id": "qwen/qwen3.8-max",
+      "displayName": "Qwen 3.8 Max",
+      "label": "qwen3.8-max",
+      "family": "qwen",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 1000000,
+      "maxOutputTokens": 131072,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 2000000,
+        "cachedInput": 250000,
+        "cacheWrite": 2000000,
+        "output": 6000000
+      },
+      "route": {
+        "only": [
+          "alibaba"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": false,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "gpt-6.2-astra",
+      "id": "openai/gpt-6.2-astra",
+      "displayName": "GPT-6.2 Astra",
+      "label": "gpt-6.2-astra",
+      "family": "openai",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 8800000,
+        "cachedInput": 440000,
+        "cacheWrite": 8800000,
+        "output": 44000000
+      },
+      "route": {
+        "only": [
+          "openai"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_completion_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": true,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "gpt-6-luna",
+      "id": "openai/gpt-6-luna",
+      "displayName": "GPT-6 Luna",
+      "label": "gpt-6-luna",
+      "family": "openai",
+      "wireProtocol": "openai_completions",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 1000000,
+      "maxOutputTokens": 65536,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 110000,
+        "cachedInput": 11000,
+        "cacheWrite": 110000,
+        "output": 550000
+      },
+      "route": {
+        "only": [
+          "openai"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_completion_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": true,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    },
+    {
+      "alias": "claude-haiku-5-5",
+      "id": "anthropic/claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5",
+      "label": "claude-haiku-5-5",
+      "family": "anthropic",
+      "wireProtocol": "anthropic_messages",
+      "codeAuditAllowed": false,
+      "contextWindowTokens": 100000,
+      "maxOutputTokens": 32000,
+      "priceMicroUsdPerMillionTokens": {
+        "input": 110000,
+        "cachedInput": 11000,
+        "cacheWrite": 137500,
+        "output": 550000
+      },
+      "route": {
+        "only": [
+          "anthropic"
+        ],
+        "allowFallbacks": false,
+        "dataCollection": "deny",
+        "zeroDataRetention": true
+      },
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "openai",
+        "supportsFinishReason": true,
+        "requiresToolResultName": false,
+        "requiresAssistantAfterToolResult": false,
+        "supportsStrictMode": false,
+        "supportsParallelToolCalls": true,
+        "supportsThinkingTokenBudget": false,
+        "attemptTimeoutSeconds": 300,
+        "maxRetries": 2,
+        "inputModalities": [
+          "text"
+        ]
+      }
+    }
+  ]
+}
