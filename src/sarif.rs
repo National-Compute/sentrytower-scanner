@@ -138,7 +138,7 @@ pub fn normalize_prefix(prefix: &str) -> Result<String, String> {
     if replaced.is_empty() || replaced == "." {
         return Ok(String::new());
     }
-    if replaced.starts_with('/') {
+    if replaced.starts_with('/') || replaced.contains('\0') {
         return Err(
             "the SARIF path prefix must be a folder in the repository (a relative path)".to_owned(),
         );
@@ -499,4 +499,101 @@ pub fn sarif_document_with(
             }
         }]
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{escape_sarif_message, normalize_prefix, repository_path, sarif_document};
+    use crate::audit::{AuditRequest, EXIT_USAGE, OutputFormat, run_audit};
+    use crate::config::Config;
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    #[test]
+    fn normalize_prefix_and_repository_path_reject_unsafe_paths() {
+        assert_eq!(normalize_prefix(""), Ok(String::new()));
+        assert_eq!(normalize_prefix("."), Ok(String::new()));
+        assert_eq!(
+            normalize_prefix("pkg/sub\\dir"),
+            Ok("pkg/sub/dir/".to_owned())
+        );
+        for bad in ["/abs", "../escape", "a/../b", "sub\0dir", "\0"] {
+            assert!(
+                normalize_prefix(bad).is_err(),
+                "expected Err for prefix {bad:?}"
+            );
+            assert!(
+                sarif_document(&[], &json!({}), "1.0.1", "sentrytower", bad).is_err(),
+                "expected sarif_document Err for prefix {bad:?}"
+            );
+        }
+        for bad in ["", "/etc/passwd", "../a", "a/../../b", "a\0b"] {
+            assert!(
+                repository_path(bad, "").is_none(),
+                "expected None for path {bad:?}"
+            );
+        }
+        assert_eq!(
+            repository_path("src/app.rs", "pkg/"),
+            Some("pkg/src/app.rs".to_owned())
+        );
+        assert_eq!(escape_sarif_message("a[0]\\[1]"), "a\\[0\\]\\\\\\[1\\]");
+    }
+
+    #[tokio::test]
+    async fn run_audit_rejects_invalid_sarif_prefix_during_preflight() {
+        let repo = TempDir::new().unwrap();
+        std::fs::write(repo.path().join("app.rs"), "fn main() {}\n").unwrap();
+        let out = TempDir::new().unwrap();
+        let mut config = Config::default();
+        config.provider.require_api_key = true;
+        config.provider.api_key_env = vec!["SENTRYTOWER_TEST_UNSET_KEY".to_owned()];
+
+        for bad in ["sub\0dir", "../escape", "/abs"] {
+            let req = AuditRequest {
+                repository: repo.path().to_path_buf(),
+                out_dir: out.path().to_path_buf(),
+                formats: vec![OutputFormat::Sarif],
+                sarif_category: "sentrytower".to_owned(),
+                sarif_path_prefix: bad.to_owned(),
+                change: None,
+                fail_on: None,
+                quiet: true,
+                verbose: false,
+            };
+            let err = run_audit(&config, &req, None, false)
+                .await
+                .expect_err("invalid sarif_path_prefix must fail preflight");
+            assert_eq!(err.exit_code, EXIT_USAGE);
+            assert!(
+                err.message.contains("SARIF path prefix"),
+                "expected SARIF path prefix error, got: {}",
+                err.message
+            );
+            assert!(!out.path().join("run.json").exists());
+        }
+
+        // Non-SARIF runs must ignore sarif_path_prefix during preflight and advance
+        // cleanly to the missing-API-key check without touching the network.
+        let non_sarif_req = AuditRequest {
+            repository: repo.path().to_path_buf(),
+            out_dir: out.path().to_path_buf(),
+            formats: vec![OutputFormat::Json],
+            sarif_category: "sentrytower".to_owned(),
+            sarif_path_prefix: "../escape".to_owned(),
+            change: None,
+            fail_on: None,
+            quiet: true,
+            verbose: false,
+        };
+        let err = run_audit(&config, &non_sarif_req, None, false)
+            .await
+            .expect_err("missing API key should fail after skipping SARIF prefix check");
+        assert!(
+            err.message.contains("no provider API key found"),
+            "non-SARIF run must skip SARIF prefix validation, got: {}",
+            err.message
+        );
+        assert!(!out.path().join("run.json").exists());
+    }
 }

@@ -34,13 +34,27 @@ fn escape_inline(text: &str) -> String {
     for ch in text.chars() {
         if matches!(
             ch,
-            '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '&' | '|' | '$'
+            '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '&' | '|' | '$' | '#'
         ) {
             out.push('\\');
         }
         out.push(ch);
     }
     out
+}
+
+fn escape_markdown_block_line(line: &str) -> String {
+    let stripped = strip_control_chars(line);
+    let trimmed = stripped.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let escaped = escape_inline(trimmed);
+    if trimmed.chars().all(|c| c == '-') || trimmed.chars().all(|c| c == '=') {
+        format!("\\{escaped}")
+    } else {
+        escaped
+    }
 }
 
 fn inline_code(text: &str, in_table: bool) -> String {
@@ -114,18 +128,18 @@ fn render_findings_section(
     for f in findings {
         lines.push(format!(
             "### {}: {}",
-            escape_inline(&f.id()),
-            escape_inline(&f.title)
+            markdown_cell(&f.id()),
+            markdown_cell(&f.title)
         ));
         lines.push(String::new());
         let cwe_part = if f.cwe.is_empty() {
             String::new()
         } else {
-            format!("; CWE: {}", escape_inline(&f.cwe.join(", ")))
+            format!("; CWE: {}", markdown_cell(&f.cwe.join(", ")))
         };
         lines.push(format!(
             "- Severity: **{}**{cwe_part}",
-            escape_inline(&f.severity)
+            markdown_cell(&f.severity)
         ));
         lines.push(format!("- Location: {}", location_md(f, false)));
         for loc in f.locations.iter().skip(1) {
@@ -137,14 +151,14 @@ fn render_findings_section(
             let note = loc
                 .note
                 .as_deref()
-                .map(|n| format!(" ({})", escape_inline(n)))
+                .map(|n| format!(" ({})", markdown_cell(n)))
                 .unwrap_or_default();
             lines.push(format!(
                 "- Related: {}{note}",
                 inline_code(&format!("{}:{span}", loc.path), false)
             ));
         }
-        let mut engine_line = escape_inline(engine_display_name(
+        let mut engine_line = markdown_cell(engine_display_name(
             &f.engine,
             &opts.engine_display_overrides,
         ));
@@ -153,16 +167,15 @@ fn render_findings_section(
         }
         lines.push(format!("- Engine: {engine_line}"));
         if let Some(label) = f.verification_label() {
-            lines.push(format!("- Verification: {}", escape_inline(&label)));
+            lines.push(format!("- Verification: {}", markdown_cell(&label)));
         }
         lines.push(String::new());
         if !f.evidence.trim().is_empty() {
             for para in f.evidence.trim().split("\n\n") {
                 let cleaned: Vec<String> = para
                     .lines()
-                    .map(str::trim)
+                    .map(escape_markdown_block_line)
                     .filter(|l| !l.is_empty())
-                    .map(escape_inline)
                     .collect();
                 if !cleaned.is_empty() {
                     lines.push(cleaned.join("  \n"));
@@ -171,11 +184,20 @@ fn render_findings_section(
             }
         }
         if !f.exploit_conditions.trim().is_empty() {
-            lines.push(format!(
-                "**{CONDITIONS_LABEL}.** {}",
-                escape_inline(f.exploit_conditions.trim())
-            ));
-            lines.push(String::new());
+            let cond_lines: Vec<String> = f
+                .exploit_conditions
+                .trim()
+                .lines()
+                .map(escape_markdown_block_line)
+                .filter(|l| !l.is_empty())
+                .collect();
+            if !cond_lines.is_empty() {
+                lines.push(format!(
+                    "**{CONDITIONS_LABEL}.** {}",
+                    cond_lines.join("  \n")
+                ));
+                lines.push(String::new());
+            }
         }
     }
     lines
@@ -275,7 +297,7 @@ pub fn markdown_report_with(
     ));
     lines.push(format!(
         "- Route: **{}** ({})",
-        escape_inline(route),
+        markdown_cell(route),
         opts.markdown_route_engine
             .as_deref()
             .unwrap_or("single-agent engine")
@@ -284,7 +306,7 @@ pub fn markdown_report_with(
     lines.push(format!("- Tokens: {total_tokens}{cost_part}"));
     lines.push(format!(
         "- Duration: {seconds:.0} s; stop: {}",
-        escape_inline(stop)
+        markdown_cell(stop)
     ));
     lines.push(format!("- Findings: {} ({sev_text})", findings.len()));
     lines.push(String::new());
@@ -295,7 +317,7 @@ pub fn markdown_report_with(
         lines.push("## Result".to_owned());
         lines.push(String::new());
         for line in result_lines_with(res, opts.skipped_step_label) {
-            lines.push(format!("- {}", escape_inline(&line)));
+            lines.push(format!("- {}", markdown_cell(&line)));
         }
         lines.push(String::new());
     }
@@ -329,4 +351,120 @@ pub fn markdown_report_with(
     lines.push(String::new());
 
     strip_control_chars(&lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::markdown_report;
+    use crate::findings::{CONDITIONS_LABEL, OutputFinding, OutputLocation, UNVERIFIED};
+    use serde_json::json;
+
+    #[test]
+    fn markdown_report_collapses_newlines_and_escapes_inline_metacharacters() {
+        let finding = OutputFinding {
+            rank: 1,
+            title: "Bug <script>*x*\n## Injected Heading".to_owned(),
+            severity: "high\n- forged".to_owned(),
+            cwe: vec!["CWE-78\n## CweInject".to_owned()],
+            locations: vec![
+                OutputLocation {
+                    path: "src/app.rs".to_owned(),
+                    start_line: 1,
+                    end_line: 2,
+                    note: None,
+                },
+                OutputLocation {
+                    path: "src/lib.rs".to_owned(),
+                    start_line: 5,
+                    end_line: 5,
+                    note: Some("note\n## NoteInject".to_owned()),
+                },
+            ],
+            evidence: "Uses `eval` with [untrusted] & $var\n## EvidenceHeading\n-\x00--\n==="
+                .to_owned(),
+            exploit_conditions: "Requires admin\n## ConditionsHeading\n---".to_owned(),
+            engine: "single-agent".to_owned(),
+            route: "agent".to_owned(),
+            confidence: None,
+            verification_verdict: None,
+            verification_votes: None,
+            tier: 1,
+            verification_status: UNVERIFIED.to_owned(),
+            verification_reason: Some("reason\n## ReasonInject".to_owned()),
+            unit: None,
+        };
+        let run = json!({
+            "route": "agent\n## RouteInject",
+            "stop": "done\n## StopInject",
+            "repository": { "name": "demo", "files_counted": 1 },
+            "result": { "stop_text": "## BulletHeading\n## ResultInject" }
+        });
+        let md = markdown_report(&[finding], &run, "1.0.1");
+        for forbidden in [
+            "## Injected",
+            "- forged",
+            "## CweInject",
+            "## NoteInject",
+            "## ReasonInject",
+            "## RouteInject",
+            "## StopInject",
+            "## ResultInject",
+            "## EvidenceHeading",
+            "## ConditionsHeading",
+            "- ## BulletHeading",
+        ] {
+            assert!(
+                !md.lines().any(|l| l.starts_with(forbidden)),
+                "unexpected unescaped Markdown block line starting with {forbidden:?} in:\n{md}"
+            );
+        }
+        assert!(md.contains("### ST-001: Bug \\<script\\>\\*x\\* \\#\\# Injected Heading"));
+        assert!(md.contains("- Severity: **high - forged**; CWE: CWE-78 \\#\\# CweInject"));
+        assert!(md.contains("- Related: `src/lib.rs:5` (note \\#\\# NoteInject)"));
+        assert!(md.contains("- Verification: unverified: reason \\#\\# ReasonInject"));
+        assert!(md.contains("- Route: **agent \\#\\# RouteInject**"));
+        assert!(md.contains("stop: done \\#\\# StopInject"));
+        assert!(md.contains("- \\#\\# BulletHeading \\#\\# ResultInject"));
+        assert!(
+            md.lines()
+                .any(|l| l == "Uses \\`eval\\` with \\[untrusted\\] \\& \\$var  ")
+        );
+        assert!(md.contains(&format!("**{CONDITIONS_LABEL}.** Requires admin  ")));
+        assert!(md.contains("\\#\\# EvidenceHeading"));
+        assert_eq!(md.matches("\\---").count(), 2);
+        assert!(md.contains("\\==="));
+        assert!(md.contains("\\#\\# ConditionsHeading"));
+    }
+
+    #[test]
+    fn markdown_report_omits_control_only_evidence_and_conditions_lines() {
+        let finding = OutputFinding {
+            rank: 1,
+            title: "Plain title".to_owned(),
+            severity: "low".to_owned(),
+            cwe: vec![],
+            locations: vec![],
+            evidence: "First line\n\x07\x08\nSecond line".to_owned(),
+            exploit_conditions: "\x07\x1b".to_owned(),
+            engine: "single-agent".to_owned(),
+            route: "agent".to_owned(),
+            confidence: None,
+            verification_verdict: None,
+            verification_votes: None,
+            tier: 1,
+            verification_status: UNVERIFIED.to_owned(),
+            verification_reason: None,
+            unit: None,
+        };
+        let run = json!({
+            "route": "agent",
+            "stop": "done",
+            "repository": { "name": "demo", "files_counted": 1 },
+            "result": { "stop_text": "completed" }
+        });
+        let md = markdown_report(&[finding], &run, "1.0.1");
+        assert!(md.contains("First line  \nSecond line"));
+        assert!(!md.lines().any(|l| l.trim() == "\\"));
+        assert!(!md.contains(&format!("**{CONDITIONS_LABEL}.**")));
+    }
 }

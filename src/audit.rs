@@ -478,6 +478,10 @@ pub async fn run_audit_with_profile_cancellable(
         )
     })?;
     validate_out_dir(&request.out_dir, &canonical_repo)?;
+    if request.formats.contains(&OutputFormat::Sarif) {
+        crate::sarif::normalize_prefix(&request.sarif_path_prefix)
+            .map_err(|e| AuditError::new(e, EXIT_USAGE))?;
+    }
 
     config
         .validate_provider_invariants_for_profile(profile)

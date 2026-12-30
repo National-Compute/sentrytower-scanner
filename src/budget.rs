@@ -1,7 +1,7 @@
 //! Exact integer `MicroUsd` budget planning, depth presets, and token plans.
 
 use crate::policies::ModelPolicy;
-use allen_types::money::{MICRO_USD_PER_USD, MicroUsd};
+use allen_types::money::MICRO_USD_PER_USD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -70,7 +70,10 @@ impl DepthPreset {
 }
 
 /// Parses a non-negative USD string into exact integer `MicroUsd` without float rounding drift
-/// for decimal strings up to 6 fractional digits.
+/// or underflow across decimal and scientific notation.
+///
+/// Sub-micro-USD fractional digits truncate downward so the parsed cap never exceeds the
+/// requested amount; positive inputs below `$0.000001` are rejected instead of becoming `0`.
 pub fn parse_usd_to_micros(raw: &str) -> Result<u64, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.starts_with('-') {
@@ -79,53 +82,77 @@ pub fn parse_usd_to_micros(raw: &str) -> Result<u64, String> {
         ));
     }
     let clean = trimmed.strip_prefix('+').unwrap_or(trimmed);
-    if let Some((whole_str, frac_str)) = clean.split_once('.') {
-        if frac_str.contains('.') {
-            return Err(format!("{raw:?} is not a valid number"));
-        }
-        let whole: u64 = if whole_str.is_empty() {
-            0
+
+    let (mantissa, exp_opt) = match clean.find(['e', 'E']) {
+        Some(idx) => (&clean[..idx], Some(&clean[idx + 1..])),
+        None => (clean, None),
+    };
+    let (whole_str, frac_str) = match mantissa.split_once('.') {
+        Some((w, f)) => (w, f),
+        None => (mantissa, ""),
+    };
+    if (whole_str.is_empty() && frac_str.is_empty())
+        || !whole_str.bytes().all(|b| b.is_ascii_digit())
+        || !frac_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(format!("{raw:?} is not a valid number"));
+    }
+
+    let exp: i128 = if let Some(exp_raw) = exp_opt {
+        let (neg, exp_digits) = if let Some(rest) = exp_raw.strip_prefix('-') {
+            (true, rest)
+        } else if let Some(rest) = exp_raw.strip_prefix('+') {
+            (false, rest)
         } else {
-            whole_str
-                .parse()
-                .map_err(|_| format!("{raw:?} is not a valid number"))?
+            (false, exp_raw)
         };
-        if !frac_str.chars().all(|c| c.is_ascii_digit()) {
+        if exp_digits.is_empty() || !exp_digits.bytes().all(|b| b.is_ascii_digit()) {
             return Err(format!("{raw:?} is not a valid number"));
         }
-        let mut padded = frac_str.to_owned();
-        if padded.len() > 6 {
-            padded.truncate(6);
-        } else {
-            while padded.len() < 6 {
-                padded.push('0');
-            }
+        let mag = exp_digits
+            .parse::<i128>()
+            .unwrap_or(i128::MAX)
+            .min(i128::MAX / 2);
+        if neg { -mag } else { mag }
+    } else {
+        0
+    };
+
+    let mut digits = String::with_capacity(whole_str.len() + frac_str.len());
+    digits.push_str(whole_str);
+    digits.push_str(frac_str);
+    let sig = digits.trim_start_matches('0');
+    if sig.is_empty() {
+        return Ok(0);
+    }
+
+    // Value in micro-USD is `sig * 10^(exp + 6 - frac_str.len())`.
+    // `|exp| <= i128::MAX / 2` and `frac_str.len() <= isize::MAX`, so arithmetic cannot overflow.
+    let shift = exp + 6 - (frac_str.len() as i128);
+    if shift > 0 {
+        let zeros = usize::try_from(shift).unwrap_or(usize::MAX);
+        if sig.len().saturating_add(zeros) > 20 {
+            return Err(format!("{raw:?} overflows micro-USD"));
         }
-        let frac: u64 = padded
-            .parse()
-            .map_err(|_| format!("{raw:?} is not a valid number"))?;
-        return whole
-            .checked_mul(MICRO_USD_PER_USD)
-            .and_then(|w| w.checked_add(frac))
-            .ok_or_else(|| format!("{raw:?} overflows micro-USD"));
+        let mut scaled = String::with_capacity(sig.len() + zeros);
+        scaled.push_str(sig);
+        for _ in 0..zeros {
+            scaled.push('0');
+        }
+        return scaled
+            .parse::<u64>()
+            .map_err(|_| format!("{raw:?} overflows micro-USD"));
     }
-    if clean.chars().all(|c| c.is_ascii_digit()) {
-        let whole: u64 = clean
-            .parse()
-            .map_err(|_| format!("{raw:?} is not a valid number"))?;
-        return whole
-            .checked_mul(MICRO_USD_PER_USD)
-            .ok_or_else(|| format!("{raw:?} overflows micro-USD"));
+
+    let drop = usize::try_from(-shift).unwrap_or(usize::MAX);
+    if drop >= sig.len() {
+        return Err(format!(
+            "{raw:?} is below the minimum $0.000001 cap (use 0 for no cap)"
+        ));
     }
-    let val: f64 = clean
-        .parse()
-        .map_err(|_| format!("{raw:?} is not a valid number"))?;
-    if !val.is_finite() || val < 0.0 {
-        return Err(format!("{raw:?} must be a finite non-negative number"));
-    }
-    Ok(MicroUsd::try_from_usd_nearest(val)
-        .map_err(|e| e.to_string())?
-        .as_micros())
+    let kept = &sig[..sig.len() - drop];
+    kept.parse::<u64>()
+        .map_err(|_| format!("{raw:?} overflows micro-USD"))
 }
 
 pub fn micros_to_usd(micros: u64) -> f64 {
@@ -319,5 +346,139 @@ pub fn plan_tokens(
         note,
         depth: 1.0,
         gateway_tokens: max_tokens,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_usd_to_micros;
+    use crate::config::{Config, apply_toml};
+
+    #[test]
+    fn parse_usd_to_micros_handles_valid_decimals_scientific_and_zeros() {
+        assert_eq!(parse_usd_to_micros("0"), Ok(0));
+        assert_eq!(parse_usd_to_micros("0.0"), Ok(0));
+        assert_eq!(parse_usd_to_micros("0.0000000"), Ok(0));
+        assert_eq!(parse_usd_to_micros("+0"), Ok(0));
+        assert_eq!(parse_usd_to_micros("0."), Ok(0));
+        assert_eq!(parse_usd_to_micros(".0"), Ok(0));
+        assert_eq!(parse_usd_to_micros("0e5"), Ok(0));
+        assert_eq!(parse_usd_to_micros("0e-400"), Ok(0));
+        assert_eq!(parse_usd_to_micros(".5"), Ok(500_000));
+        assert_eq!(parse_usd_to_micros("2."), Ok(2_000_000));
+        assert_eq!(parse_usd_to_micros(" 12.345678 "), Ok(12_345_678));
+        assert_eq!(parse_usd_to_micros("0.000001"), Ok(1));
+        assert_eq!(parse_usd_to_micros("0.0000019"), Ok(1));
+        assert_eq!(parse_usd_to_micros("1e-6"), Ok(1));
+        assert_eq!(parse_usd_to_micros("1.5e-6"), Ok(1));
+        assert_eq!(parse_usd_to_micros("2.5e1"), Ok(25_000_000));
+        assert_eq!(parse_usd_to_micros("0.00001"), Ok(10));
+        assert_eq!(parse_usd_to_micros("1e-5"), Ok(10));
+        assert_eq!(parse_usd_to_micros("2.5E+1"), Ok(25_000_000));
+        assert_eq!(
+            parse_usd_to_micros("18446744073709.55161"),
+            Ok(18_446_744_073_709_551_610)
+        );
+        assert_eq!(parse_usd_to_micros("18446744073709.551615"), Ok(u64::MAX));
+    }
+
+    #[test]
+    fn parse_usd_to_micros_rejects_malformed_underflow_and_overflow_caps() {
+        for bad in [
+            "",
+            " ",
+            "-",
+            "+",
+            "++0",
+            "+-0",
+            "--0",
+            "-0",
+            ".",
+            "+.",
+            "-.",
+            "..",
+            "1..2",
+            "-0.01",
+            "-1",
+            "abc",
+            "1.2a",
+            "1x0e-1",
+            "1.0000009x",
+            "0e",
+            "0e+",
+            "0e-",
+            "0eabc",
+            "1e",
+            "1e+",
+            "1e-",
+            "1e-abc",
+            "1e2e3",
+            "e5",
+            ".e5",
+            "NaN",
+            "inf",
+            "-inf",
+            "18446744073709.551616",
+            "99999999999999999",
+            "99999999999999999.5",
+            "1e400",
+            "1e170141183460469231731687303715884105727",
+            "1e9999999999999999999999999999999999999999",
+        ] {
+            assert!(
+                parse_usd_to_micros(bad).is_err(),
+                "expected Err for {bad:?}, got {:?}",
+                parse_usd_to_micros(bad)
+            );
+        }
+        for underflow in [
+            "0.0000001",
+            "0.0000009",
+            "1e-7",
+            "4e-7",
+            "5e-7",
+            "9e-7",
+            "1e-400",
+            "1e-170141183460469231731687303715884105727",
+            "1.00000001e-170141183460469231731687303715884105727",
+            "1e-9999999999999999999999999999999999999999",
+        ] {
+            let err = parse_usd_to_micros(underflow)
+                .expect_err(&format!("expected underflow Err for {underflow:?}"));
+            assert!(
+                err.contains("below the minimum"),
+                "expected minimum-cap message for {underflow:?}, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn config_rejects_underflowing_or_malformed_max_cost_usd_instead_of_uncapping() {
+        for bad in ["1e-400", "9e-7", "0.0000009", "++0", "+-0", "."] {
+            let doc: toml::Table = format!("[budget]\nmax_cost_usd = {bad:?}\n")
+                .parse()
+                .expect("toml");
+            let mut cfg = Config::default();
+            assert!(
+                apply_toml(&mut cfg, &doc, "test").is_err(),
+                "expected config rejection for max_cost_usd={bad:?}"
+            );
+            assert!(cfg.cost_cap_micro_usd("agent").is_some());
+        }
+        let doc_float: toml::Table = "[budget]\nmax_cost_usd = 0.0000005\n"
+            .parse()
+            .expect("toml");
+        let mut cfg = Config::default();
+        assert!(apply_toml(&mut cfg, &doc_float, "test").is_err());
+
+        let doc_int: toml::Table = "[budget]\nmax_cost_usd = 5\n".parse().expect("toml");
+        let mut cfg_int = Config::default();
+        apply_toml(&mut cfg_int, &doc_int, "test").expect("integer max_cost_usd");
+        assert_eq!(cfg_int.cost_cap_micro_usd("agent"), Some(5_000_000));
+
+        let doc_zero: toml::Table = "[budget]\nmax_cost_usd = 0\n".parse().expect("toml");
+        let mut cfg_zero = Config::default();
+        apply_toml(&mut cfg_zero, &doc_zero, "test").expect("zero max_cost_usd");
+        assert_eq!(cfg_zero.cost_cap_micro_usd("agent"), None);
     }
 }
