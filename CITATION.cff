@@ -4,8 +4,8 @@ title: "SentryTower Scanner: read-only Rust security audit CLI"
 type: software
 authors:
   - name: The SentryTower Authors
-version: 1.0.1
-date-released: 2026-12-16
+version: 1.0.2
+date-released: 2026-12-30
 license:
   - Apache-2.0
   - MIT

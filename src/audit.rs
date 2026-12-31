@@ -28,6 +28,7 @@ use crate::strategy::OpenProfile;
 use chrono::Utc;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -143,6 +144,35 @@ pub struct AuditOutcome {
 }
 
 pub fn validate_out_dir(out_dir: &Path, canonical_repo: &Path) -> Result<(), AuditError> {
+    // A trailing slash would make the symlink checks below look at the link's target.
+    let out_dir = &out_dir.components().collect::<PathBuf>();
+    let absolute = std::path::absolute(out_dir).map_err(|e| {
+        AuditError::new(
+            format!(
+                "the output folder {} cannot be resolved: {e}",
+                out_dir.display()
+            ),
+            EXIT_ENVIRONMENT,
+        )
+    })?;
+    // The audited repository is untrusted: its symlinks must not choose where reports go.
+    for path in absolute.ancestors() {
+        if path.is_symlink()
+            && path
+                .parent()
+                .and_then(|p| p.canonicalize().ok())
+                .is_some_and(|p| p.starts_with(canonical_repo))
+        {
+            return Err(AuditError::new(
+                format!(
+                    "the output folder goes through symlink {} inside the repository",
+                    path.display()
+                ),
+                EXIT_USAGE,
+            ));
+        }
+    }
+
     if let Ok(meta) = std::fs::symlink_metadata(out_dir) {
         if meta.file_type().is_symlink() {
             return Err(AuditError::new(
@@ -169,28 +199,6 @@ pub fn validate_out_dir(out_dir: &Path, canonical_repo: &Path) -> Result<(), Aud
                 EXIT_ENVIRONMENT,
             )
         })?;
-    }
-
-    if let Ok(abs_out) = out_dir.canonicalize()
-        && abs_out.starts_with(canonical_repo)
-    {
-        let mut cur = canonical_repo.to_path_buf();
-        if let Ok(rel) = abs_out.strip_prefix(canonical_repo) {
-            for comp in rel.components() {
-                cur.push(comp);
-                if let Ok(m) = std::fs::symlink_metadata(&cur)
-                    && m.file_type().is_symlink()
-                {
-                    return Err(AuditError::new(
-                        format!(
-                            "the output folder goes through symlink {} inside the repository",
-                            cur.display()
-                        ),
-                        EXIT_USAGE,
-                    ));
-                }
-            }
-        }
     }
 
     for name in [
@@ -224,7 +232,11 @@ pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), std::io::Erro
         path.extension().and_then(|e| e.to_str()).unwrap_or("out"),
         std::process::id()
     ));
-    std::fs::write(&tmp, bytes)?;
+    // The folder may come from the audited repository: never write through a planted link.
+    match std::fs::remove_file(&tmp) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => std::fs::File::create_new(&tmp)?.write_all(bytes)?,
+    }
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -478,6 +490,10 @@ pub async fn run_audit_with_profile_cancellable(
         )
     })?;
     validate_out_dir(&request.out_dir, &canonical_repo)?;
+    if request.formats.contains(&OutputFormat::Sarif) {
+        crate::sarif::normalize_prefix(&request.sarif_path_prefix)
+            .map_err(|e| AuditError::new(e, EXIT_USAGE))?;
+    }
 
     config
         .validate_provider_invariants_for_profile(profile)
@@ -1130,4 +1146,56 @@ pub fn remember_last_run_with_repo(
 pub fn read_last_run() -> Option<Value> {
     let text = std::fs::read_to_string(last_run_state_path()).ok()?;
     serde_json::from_str(&text).ok()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{atomic_write_bytes, validate_out_dir};
+
+    #[test]
+    fn output_folder_refuses_symlinks_the_repository_controls() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().canonicalize().unwrap();
+        let (repo, outside) = (base.join("repo"), base.join("outside"));
+        std::fs::create_dir_all(repo.join("real")).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, repo.join("link")).unwrap();
+        std::os::unix::fs::symlink(repo.join("real"), repo.join("inner")).unwrap();
+        std::os::unix::fs::symlink(&repo, base.join("alias")).unwrap();
+
+        for bad in [
+            "repo/link/out",
+            "repo/inner/out",
+            "repo/link",
+            "repo/link/",
+            "alias/link/out",
+        ] {
+            assert!(validate_out_dir(&base.join(bad), &repo).is_err(), "{bad}");
+        }
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(repo.join("real")).unwrap().count(), 0);
+
+        for good in [
+            "repo/real/",
+            "repo/real/out",
+            "alias/real/out",
+            "outside/out",
+        ] {
+            assert!(validate_out_dir(&base.join(good), &repo).is_ok(), "{good}");
+        }
+    }
+
+    #[test]
+    fn output_files_are_not_written_through_a_planted_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let victim = tmp.path().join("victim");
+        std::fs::write(&victim, "keep").unwrap();
+        let staged = format!("run.json.{}.tmp", std::process::id());
+        std::os::unix::fs::symlink(&victim, tmp.path().join(staged)).unwrap();
+
+        let target = tmp.path().join("run.json");
+        atomic_write_bytes(&target, b"report").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"report");
+        assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+    }
 }

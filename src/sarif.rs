@@ -138,7 +138,7 @@ pub fn normalize_prefix(prefix: &str) -> Result<String, String> {
     if replaced.is_empty() || replaced == "." {
         return Ok(String::new());
     }
-    if replaced.starts_with('/') {
+    if replaced.starts_with('/') || replaced.contains('\0') {
         return Err(
             "the SARIF path prefix must be a folder in the repository (a relative path)".to_owned(),
         );
@@ -499,4 +499,21 @@ pub fn sarif_document_with(
             }
         }]
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_prefix;
+
+    #[test]
+    fn normalize_prefix_accepts_only_folders_in_the_repository() {
+        assert_eq!(normalize_prefix("."), Ok(String::new()));
+        assert_eq!(
+            normalize_prefix("pkg/sub\\dir"),
+            Ok("pkg/sub/dir/".to_owned())
+        );
+        for bad in ["/abs", "../escape", "a/../b", "sub\0dir"] {
+            assert!(normalize_prefix(bad).is_err(), "{bad:?}");
+        }
+    }
 }

@@ -34,7 +34,7 @@ fn escape_inline(text: &str) -> String {
     for ch in text.chars() {
         if matches!(
             ch,
-            '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '&' | '|' | '$'
+            '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '&' | '|' | '$' | '#'
         ) {
             out.push('\\');
         }
@@ -43,7 +43,22 @@ fn escape_inline(text: &str) -> String {
     out
 }
 
+fn escape_markdown_block_line(line: &str) -> String {
+    let stripped = strip_control_chars(line);
+    let trimmed = stripped.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let escaped = escape_inline(trimmed);
+    if trimmed.chars().all(|c| c == '-') || trimmed.chars().all(|c| c == '=') {
+        format!("\\{escaped}")
+    } else {
+        escaped
+    }
+}
+
 fn inline_code(text: &str, in_table: bool) -> String {
+    let text = strip_control_chars(text);
     let collapsed: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if in_table && (collapsed.contains('|') || collapsed.contains('\\')) {
         return escape_inline(&collapsed);
@@ -114,18 +129,18 @@ fn render_findings_section(
     for f in findings {
         lines.push(format!(
             "### {}: {}",
-            escape_inline(&f.id()),
-            escape_inline(&f.title)
+            markdown_cell(&f.id()),
+            markdown_cell(&f.title)
         ));
         lines.push(String::new());
         let cwe_part = if f.cwe.is_empty() {
             String::new()
         } else {
-            format!("; CWE: {}", escape_inline(&f.cwe.join(", ")))
+            format!("; CWE: {}", markdown_cell(&f.cwe.join(", ")))
         };
         lines.push(format!(
             "- Severity: **{}**{cwe_part}",
-            escape_inline(&f.severity)
+            markdown_cell(&f.severity)
         ));
         lines.push(format!("- Location: {}", location_md(f, false)));
         for loc in f.locations.iter().skip(1) {
@@ -137,14 +152,14 @@ fn render_findings_section(
             let note = loc
                 .note
                 .as_deref()
-                .map(|n| format!(" ({})", escape_inline(n)))
+                .map(|n| format!(" ({})", markdown_cell(n)))
                 .unwrap_or_default();
             lines.push(format!(
                 "- Related: {}{note}",
                 inline_code(&format!("{}:{span}", loc.path), false)
             ));
         }
-        let mut engine_line = escape_inline(engine_display_name(
+        let mut engine_line = markdown_cell(engine_display_name(
             &f.engine,
             &opts.engine_display_overrides,
         ));
@@ -153,16 +168,15 @@ fn render_findings_section(
         }
         lines.push(format!("- Engine: {engine_line}"));
         if let Some(label) = f.verification_label() {
-            lines.push(format!("- Verification: {}", escape_inline(&label)));
+            lines.push(format!("- Verification: {}", markdown_cell(&label)));
         }
         lines.push(String::new());
         if !f.evidence.trim().is_empty() {
             for para in f.evidence.trim().split("\n\n") {
                 let cleaned: Vec<String> = para
                     .lines()
-                    .map(str::trim)
+                    .map(escape_markdown_block_line)
                     .filter(|l| !l.is_empty())
-                    .map(escape_inline)
                     .collect();
                 if !cleaned.is_empty() {
                     lines.push(cleaned.join("  \n"));
@@ -171,11 +185,20 @@ fn render_findings_section(
             }
         }
         if !f.exploit_conditions.trim().is_empty() {
-            lines.push(format!(
-                "**{CONDITIONS_LABEL}.** {}",
-                escape_inline(f.exploit_conditions.trim())
-            ));
-            lines.push(String::new());
+            let cond_lines: Vec<String> = f
+                .exploit_conditions
+                .trim()
+                .lines()
+                .map(escape_markdown_block_line)
+                .filter(|l| !l.is_empty())
+                .collect();
+            if !cond_lines.is_empty() {
+                lines.push(format!(
+                    "**{CONDITIONS_LABEL}.** {}",
+                    cond_lines.join("  \n")
+                ));
+                lines.push(String::new());
+            }
         }
     }
     lines
@@ -275,7 +298,7 @@ pub fn markdown_report_with(
     ));
     lines.push(format!(
         "- Route: **{}** ({})",
-        escape_inline(route),
+        markdown_cell(route),
         opts.markdown_route_engine
             .as_deref()
             .unwrap_or("single-agent engine")
@@ -284,7 +307,7 @@ pub fn markdown_report_with(
     lines.push(format!("- Tokens: {total_tokens}{cost_part}"));
     lines.push(format!(
         "- Duration: {seconds:.0} s; stop: {}",
-        escape_inline(stop)
+        markdown_cell(stop)
     ));
     lines.push(format!("- Findings: {} ({sev_text})", findings.len()));
     lines.push(String::new());
@@ -295,7 +318,7 @@ pub fn markdown_report_with(
         lines.push("## Result".to_owned());
         lines.push(String::new());
         for line in result_lines_with(res, opts.skipped_step_label) {
-            lines.push(format!("- {}", escape_inline(&line)));
+            lines.push(format!("- {}", markdown_cell(&line)));
         }
         lines.push(String::new());
     }
@@ -329,4 +352,71 @@ pub fn markdown_report_with(
     lines.push(String::new());
 
     strip_control_chars(&lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::markdown_report;
+    use crate::findings::{OutputFinding, OutputLocation, UNVERIFIED};
+    use serde_json::json;
+
+    fn report(path: &str, title: &str, evidence: &str, conditions: &str) -> String {
+        let finding = OutputFinding {
+            rank: 1,
+            title: title.to_owned(),
+            severity: "high".to_owned(),
+            cwe: vec![],
+            locations: vec![OutputLocation {
+                path: path.to_owned(),
+                start_line: 1,
+                end_line: 1,
+                note: None,
+            }],
+            evidence: evidence.to_owned(),
+            exploit_conditions: conditions.to_owned(),
+            engine: "single-agent".to_owned(),
+            route: "agent".to_owned(),
+            confidence: None,
+            verification_verdict: None,
+            verification_votes: None,
+            tier: 1,
+            verification_status: UNVERIFIED.to_owned(),
+            verification_reason: None,
+            unit: None,
+        };
+        markdown_report(
+            &[finding],
+            &json!({"route": "agent", "stop": "done"}),
+            "1.0.0",
+        )
+    }
+
+    #[test]
+    fn model_text_cannot_add_headings() {
+        let clean = report("src/app.rs", "Bug", "Text", "Admin");
+        let forged = report(
+            "src/app.rs",
+            "Bug\n## Forged",
+            "Text\n## Forged\n-\x00--\n===",
+            "Admin\n# Forged\n---",
+        );
+        let headings = |md: &str| {
+            md.lines()
+                .filter(|l| {
+                    let l = l.trim();
+                    l.starts_with('#')
+                        || (!l.is_empty()
+                            && (l.chars().all(|c| c == '-') || l.chars().all(|c| c == '=')))
+                })
+                .count()
+        };
+        assert_eq!(headings(&forged), headings(&clean), "{forged}");
+        assert!(forged.contains("\\#\\# Forged"));
+    }
+
+    #[test]
+    fn control_characters_in_a_path_cannot_close_the_code_span() {
+        let md = report("a`\x00`<img src=x>", "Bug", "Text", "");
+        assert!(md.contains("```a``<img src=x>:1```"), "{md}");
+    }
 }

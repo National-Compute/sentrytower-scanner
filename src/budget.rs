@@ -71,7 +71,20 @@ impl DepthPreset {
 
 /// Parses a non-negative USD string into exact integer `MicroUsd` without float rounding drift
 /// for decimal strings up to 6 fractional digits.
+///
+/// A positive amount below $0.000001 is an error, because a cap of `0` means no cap.
 pub fn parse_usd_to_micros(raw: &str) -> Result<u64, String> {
+    let micros = parse_usd_digits(raw)?;
+    let mantissa = raw.split(['e', 'E']).next().unwrap_or(raw);
+    if micros == 0 && mantissa.contains(|c: char| matches!(c, '1'..='9')) {
+        return Err(format!(
+            "{raw:?} is below the smallest cap of $0.000001 (0 means no cap)"
+        ));
+    }
+    Ok(micros)
+}
+
+fn parse_usd_digits(raw: &str) -> Result<u64, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.starts_with('-') {
         return Err(format!(
@@ -79,10 +92,13 @@ pub fn parse_usd_to_micros(raw: &str) -> Result<u64, String> {
         ));
     }
     let clean = trimmed.strip_prefix('+').unwrap_or(trimmed);
-    if let Some((whole_str, frac_str)) = clean.split_once('.') {
-        if frac_str.contains('.') {
-            return Err(format!("{raw:?} is not a valid number"));
-        }
+    let mantissa = clean.split(['e', 'E']).next().unwrap_or(clean);
+    if clean.starts_with(['+', '-']) || !mantissa.contains(|c: char| c.is_ascii_digit()) {
+        return Err(format!("{raw:?} is not a valid number"));
+    }
+    if let Some((whole_str, frac_str)) = clean.split_once('.')
+        && mantissa.len() == clean.len()
+    {
         let whole: u64 = if whole_str.is_empty() {
             0
         } else {
@@ -122,6 +138,9 @@ pub fn parse_usd_to_micros(raw: &str) -> Result<u64, String> {
         .map_err(|_| format!("{raw:?} is not a valid number"))?;
     if !val.is_finite() || val < 0.0 {
         return Err(format!("{raw:?} must be a finite non-negative number"));
+    }
+    if val < 0.000_001 {
+        return Ok(0);
     }
     Ok(MicroUsd::try_from_usd_nearest(val)
         .map_err(|e| e.to_string())?
@@ -319,5 +338,54 @@ pub fn plan_tokens(
         note,
         depth: 1.0,
         gateway_tokens: max_tokens,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_usd_to_micros;
+
+    #[test]
+    fn a_cap_never_turns_into_no_cap() {
+        for zero in ["0", "+0", "0.0", "0.", ".0", "0e5"] {
+            assert_eq!(parse_usd_to_micros(zero), Ok(0), "{zero:?}");
+        }
+        for (raw, micros) in [
+            (".5", 500_000),
+            ("2.", 2_000_000),
+            (" 12.345678 ", 12_345_678),
+            ("0.000001", 1),
+            ("1e-6", 1),
+            ("2.5e1", 25_000_000),
+            ("18446744073709.551615", u64::MAX),
+        ] {
+            assert_eq!(parse_usd_to_micros(raw), Ok(micros), "{raw:?}");
+        }
+        for bad in [
+            "",
+            "+",
+            ".",
+            "+.",
+            "++0",
+            "+-0",
+            "-0",
+            "-1",
+            "1..2",
+            "1.2a",
+            "1.+5",
+            "e5",
+            ".e5",
+            "0e",
+            "NaN",
+            "inf",
+            "1e400",
+            "18446744073709.551616",
+            "0.0000009",
+            "4e-7",
+            "9e-7",
+            "1e-400",
+        ] {
+            assert!(parse_usd_to_micros(bad).is_err(), "{bad:?}");
+        }
     }
 }

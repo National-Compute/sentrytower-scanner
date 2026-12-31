@@ -2,6 +2,21 @@
 
 All notable changes to `sentrytower-scanner` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-30
+
+### Fixed
+
+- A dollar cap that is malformed or below $0.000001, such as `.` or `0.0000009`, is an error. It was read as `0`, which turns the cap off. Contributed by [@QuentinCody](https://github.com/QuentinCody) in [#24](https://github.com/National-Compute/sentrytower-scanner/pull/24).
+- Model text can no longer add headings to `report.md`. Contributed by [@QuentinCody](https://github.com/QuentinCody) in [#24](https://github.com/National-Compute/sentrytower-scanner/pull/24).
+- Library callers get an invalid SARIF path prefix reported before the audit starts, and a prefix with a NUL byte is refused. Contributed by [@QuentinCody](https://github.com/QuentinCody) in [#24](https://github.com/National-Compute/sentrytower-scanner/pull/24).
+
+### Security
+
+- `--out` refuses a path that goes through a symbolic link in the audited repository, before it creates any folder. Reported by [@QuentinCody](https://github.com/QuentinCody).
+- Output files are no longer written through a symbolic link that the audited repository placed under the name of a temporary file.
+- Control characters in a file path can no longer end a code span in `report.md`. Reported by [@QuentinCody](https://github.com/QuentinCody).
+- `ScannerRedactionHook`, for library users, redacts credentials in the whole request body, such as `instructions` and `input`, and recognizes unpadded and URL-safe base64. The scanner's own requests already had these checks. Reported by [@QuentinCody](https://github.com/QuentinCody).
+
 ## [1.0.1] - 2026-12-16
 
 ### Added
