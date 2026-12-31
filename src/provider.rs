@@ -5,6 +5,7 @@ use crate::budget::{exploration_soft_stop_micro_usd, soft_stop_micro_usd};
 use crate::config::{Config, WireProtocolMode};
 use crate::domain::{
     CatalogBundle, CatalogPricing, has_non_zero_tokens, open_catalog, redact_credentials_text,
+    secret_forms,
 };
 use crate::policies::{
     ModelPolicy, direct_openai_wire_model_id, is_openai_direct_host, wire_protocol_for_model,
@@ -20,7 +21,6 @@ use allen_model::provider::{
 use allen_model::transports::MultiProtocolHttpProvider;
 use allen_types::money::PricingCatalog;
 use allen_types::session::{ContentBlock, ThinkingLevel};
-use base64::Engine as _;
 use futures_util::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -663,18 +663,7 @@ fn sanitize_and_check_secret_tripwire(
     for secret in secrets {
         let key_trimmed = secret.trim();
         if key_trimmed.len() >= 16 && key_trimmed != "local-no-key" {
-            let bytes = key_trimmed.as_bytes();
-            let b64_std = base64::engine::general_purpose::STANDARD.encode(bytes);
-            let b64_std_nopad = base64::engine::general_purpose::STANDARD_NO_PAD.encode(bytes);
-            let b64_url = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-            let hex_lower = allen_types::text::hex_lower(bytes);
-            let hex_upper = hex_lower.to_ascii_uppercase();
-            needles.push(key_trimmed.to_owned());
-            needles.push(b64_std);
-            needles.push(b64_std_nopad);
-            needles.push(b64_url);
-            needles.push(hex_lower);
-            needles.push(hex_upper);
+            needles.extend(secret_forms(key_trimmed));
         }
     }
 

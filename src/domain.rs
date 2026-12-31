@@ -705,14 +705,17 @@ fn redact_json_strings(value: &mut Value) {
     }
 }
 
-fn encode_hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
+/// The secret and its base64 and hex forms. Base64 omits padding, so padded text matches too.
+pub(crate) fn secret_forms(secret: &str) -> [String; 5] {
+    use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+    let hex = allen_types::text::hex_lower(secret.as_bytes());
+    [
+        secret.to_owned(),
+        STANDARD_NO_PAD.encode(secret),
+        URL_SAFE_NO_PAD.encode(secret),
+        hex.to_ascii_uppercase(),
+        hex,
+    ]
 }
 
 /// Pre-dispatch `allen_policy::policy_codec::RequestHook` enforcing forbidden secret checks
@@ -737,22 +740,10 @@ impl ScannerRedactionHook {
     }
 
     fn detect_forbidden_secret(&self, haystack: &str) -> Option<&str> {
-        for (name, secret) in &self.forbidden_secrets {
-            if haystack.contains(secret.as_str()) {
-                return Some(name.as_str());
-            }
-            let b64 = base64::engine::general_purpose::STANDARD.encode(secret.as_bytes());
-            if haystack.contains(b64.as_str()) {
-                return Some(name.as_str());
-            }
-            let hex_lower = encode_hex_lower(secret.as_bytes());
-            if haystack.contains(hex_lower.as_str())
-                || haystack.contains(hex_lower.to_ascii_uppercase().as_str())
-            {
-                return Some(name.as_str());
-            }
-        }
-        None
+        self.forbidden_secrets
+            .iter()
+            .find(|(_, secret)| secret_forms(secret).iter().any(|f| haystack.contains(f)))
+            .map(|(name, _)| name.as_str())
     }
 }
 
@@ -779,11 +770,7 @@ impl RequestHook for ScannerRedactionHook {
         }
         if self.redact_shapes {
             match &mut ctx.body {
-                RequestBody::Json(val) => {
-                    if let Some(messages) = val.get_mut("messages") {
-                        redact_json_strings(messages);
-                    }
-                }
+                RequestBody::Json(val) => redact_json_strings(val),
                 RequestBody::RawJson(bytes) => {
                     let redacted = redact_credentials_text(&serialized);
                     if redacted != serialized {
@@ -976,6 +963,16 @@ mod tests {
         assert!(!redacted.contains(gh_token));
         assert!(redacted.contains("[REDACTED CREDENTIAL]"));
         assert!(redacted.contains(r"\ud83d"));
+
+        ctx.body = RequestBody::Json(json!({"instructions": gh_token, "input": [gh_token]}));
+        hook.on_request(&mut ctx).expect("shape redaction passes");
+        let redacted = String::from_utf8(ctx.body.clone().into_bytes()).unwrap();
+        assert!(!redacted.contains(gh_token), "{redacted}");
+
+        for form in secret_forms(secret) {
+            ctx.body = RequestBody::Json(json!({"input": form}));
+            assert!(hook.on_request(&mut ctx).is_err(), "{form}");
+        }
 
         let mut route_ctx = RequestContext {
             method: "POST".to_owned(),

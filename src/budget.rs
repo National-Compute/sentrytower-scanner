@@ -139,6 +139,9 @@ fn parse_usd_digits(raw: &str) -> Result<u64, String> {
     if !val.is_finite() || val < 0.0 {
         return Err(format!("{raw:?} must be a finite non-negative number"));
     }
+    if val < 0.000_001 {
+        return Ok(0);
+    }
     Ok(MicroUsd::try_from_usd_nearest(val)
         .map_err(|e| e.to_string())?
         .as_micros())
@@ -379,6 +382,7 @@ mod tests {
             "18446744073709.551616",
             "0.0000009",
             "4e-7",
+            "9e-7",
             "1e-400",
         ] {
             assert!(parse_usd_to_micros(bad).is_err(), "{bad:?}");

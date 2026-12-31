@@ -58,6 +58,7 @@ fn escape_markdown_block_line(line: &str) -> String {
 }
 
 fn inline_code(text: &str, in_table: bool) -> String {
+    let text = strip_control_chars(text);
     let collapsed: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if in_table && (collapsed.contains('|') || collapsed.contains('\\')) {
         return escape_inline(&collapsed);
@@ -411,5 +412,11 @@ mod tests {
         };
         assert_eq!(headings(&forged), headings(&clean), "{forged}");
         assert!(forged.contains("\\#\\# Forged"));
+    }
+
+    #[test]
+    fn control_characters_in_a_path_cannot_close_the_code_span() {
+        let md = report("a`\x00`<img src=x>", "Bug", "Text", "");
+        assert!(md.contains("```a``<img src=x>:1```"), "{md}");
     }
 }
