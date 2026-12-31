@@ -1563,7 +1563,7 @@ async fn open_scanner_codex_auth_file_doctor_and_audit_e2e() {
     assert!(!doctor_stdout.contains(&fake_jwt));
     assert!(!doctor_stdout.contains("rt-open-e2e-secret"));
     let doctor_json: Value = serde_json::from_str(&doctor_stdout).expect("doctor json");
-    assert_eq!(doctor_json["version"], json!("1.0.1"));
+    assert_eq!(doctor_json["version"], json!("1.0.2"));
     let codex_chk = doctor_json["checks"]
         .as_array()
         .unwrap()
@@ -1736,7 +1736,7 @@ fn open_scanner_tui_renders_1_0_1_across_all_screens() {
 
     for (w, h) in [(100, 32), (120, 36)] {
         assert!(
-            render_text(w, h, &|f| render_home(f, &home)).contains("SentryTower Scanner 1.0.1")
+            render_text(w, h, &|f| render_home(f, &home)).contains("SentryTower Scanner 1.0.2")
         );
         assert!(render_text(w, h, &|f| render_setup(f, &setup)).contains("SentryTower Setup"));
         assert!(render_text(w, h, &|f| render_live_audit(f, &live)).contains("demo-open"));

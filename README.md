@@ -228,13 +228,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cargo/bin/sentrytower-scanner
-          key: sentrytower-scanner-1.0.1-${{ runner.os }}
+          key: sentrytower-scanner-1.0.2-${{ runner.os }}
 
       - name: Install Rust and headless sentrytower-scanner
         if: steps.scanner-cache.outputs.cache-hit != 'true'
         run: |
           rustup update stable --no-self-update
-          cargo install sentrytower-scanner --version 1.0.1 --no-default-features --locked
+          cargo install sentrytower-scanner --version 1.0.2 --no-default-features --locked
 
       - name: Run code security audit
         env:
@@ -308,7 +308,7 @@ Every `audit` run writes `run.json` and the selected `--format` artifacts (`all`
 
 Settings load in ascending precedence: built-in defaults (`openai/gpt-6.1-terra`, standard `$2.00` cap, `20,000,000` tokens, `14,400` s wall clock), TOML config (`--config FILE`, `SENTRYTOWER_CONFIG`, `~/.config/sentrytower/profiles/<NAME>.toml`, or `~/.config/sentrytower/config.toml`), `SENTRYTOWER_*` environment variables, and CLI flags.
 
-Built-in `--depth` presets map to exact spend caps: `quick` (`$0.50`), `standard` (`$2.00`), `deep` (`$6.00`), and `max` (`$16.00`). Pass `--max-cost-usd 0` to disable the dollar cap.
+Built-in `--depth` presets map to exact spend caps: `quick` (`$0.50`), `standard` (`$2.00`), `deep` (`$6.00`), and `max` (`$16.00`). Pass `--max-cost-usd 0` to disable the dollar cap. The smallest cap is `$0.000001`.
 
 Example `~/.config/sentrytower/config.toml` (literal keys and secret headers are rejected):
 
@@ -334,7 +334,7 @@ wall_clock_seconds = 14400
 
 - **Read-only confined tools:** The model can call only `read`, `ls`, `find`, and `grep` through `ConfinedRepoRoot`. `RelPath::parse` and `walk_confined` reject `..`, absolute paths, backslashes, null bytes, symbolic links inside the repository, and `.git` segments. File reads cap at `16 MiB` and tool responses cap at `50 KiB`.
 - **No repository execution or config loading:** The scanner never executes commands, build hooks, or binaries from the audited repository and never reads configuration files from inside it.
-- **Credential isolation and redaction:** TOML files forbid secret keys (`api_key`, `token`, `secret`, `password`, `authorization`, `bearer`) and secret header names. Codex OAuth access/refresh/ID tokens and API keys never appear in `run.json`, `doctor --json`, or TUI views, and before model requests leave the process, `ScannerRedactionHook` scrubs credential shapes from `data/credential-shapes.json` while a tripwire rejects requests containing raw credentials.
+- **Credential isolation and redaction:** TOML files forbid secret keys (`api_key`, `token`, `secret`, `password`, `authorization`, `bearer`) and secret header names. Codex OAuth access/refresh/ID tokens and API keys never appear in `run.json`, `doctor --json`, or TUI views, and before model requests leave the process, the scanner redacts text in prompts and tool results that matches `data/credential-shapes.json` and refuses any request that contains a configured credential of 16 characters or more, raw or in base64 or hex.
 - **Symlink-safe output writes and escaping:** `validate_out_dir` refuses symlinked output directories and non-regular output targets before any model call runs. `report.html` escapes untrusted strings under a strict CSP (`default-src 'none'`), `report.md` escapes Markdown/HTML metacharacters, `findings.sarif` escapes bracket links, and the TUI strips ANSI escapes, control bytes, and Unicode bidirectional overrides via `sanitize_terminal_text`.
 - **No telemetry:** Requests go only to the configured model endpoint or Codex OAuth token endpoint during token refresh.
 
