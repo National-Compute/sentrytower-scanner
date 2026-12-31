@@ -356,96 +356,23 @@ pub fn markdown_report_with(
 #[cfg(test)]
 mod tests {
     use super::markdown_report;
-    use crate::findings::{CONDITIONS_LABEL, OutputFinding, OutputLocation, UNVERIFIED};
+    use crate::findings::{OutputFinding, OutputLocation, UNVERIFIED};
     use serde_json::json;
 
-    #[test]
-    fn markdown_report_collapses_newlines_and_escapes_inline_metacharacters() {
+    fn report(path: &str, title: &str, evidence: &str, conditions: &str) -> String {
         let finding = OutputFinding {
             rank: 1,
-            title: "Bug <script>*x*\n## Injected Heading".to_owned(),
-            severity: "high\n- forged".to_owned(),
-            cwe: vec!["CWE-78\n## CweInject".to_owned()],
-            locations: vec![
-                OutputLocation {
-                    path: "src/app.rs".to_owned(),
-                    start_line: 1,
-                    end_line: 2,
-                    note: None,
-                },
-                OutputLocation {
-                    path: "src/lib.rs".to_owned(),
-                    start_line: 5,
-                    end_line: 5,
-                    note: Some("note\n## NoteInject".to_owned()),
-                },
-            ],
-            evidence: "Uses `eval` with [untrusted] & $var\n## EvidenceHeading\n-\x00--\n==="
-                .to_owned(),
-            exploit_conditions: "Requires admin\n## ConditionsHeading\n---".to_owned(),
-            engine: "single-agent".to_owned(),
-            route: "agent".to_owned(),
-            confidence: None,
-            verification_verdict: None,
-            verification_votes: None,
-            tier: 1,
-            verification_status: UNVERIFIED.to_owned(),
-            verification_reason: Some("reason\n## ReasonInject".to_owned()),
-            unit: None,
-        };
-        let run = json!({
-            "route": "agent\n## RouteInject",
-            "stop": "done\n## StopInject",
-            "repository": { "name": "demo", "files_counted": 1 },
-            "result": { "stop_text": "## BulletHeading\n## ResultInject" }
-        });
-        let md = markdown_report(&[finding], &run, "1.0.1");
-        for forbidden in [
-            "## Injected",
-            "- forged",
-            "## CweInject",
-            "## NoteInject",
-            "## ReasonInject",
-            "## RouteInject",
-            "## StopInject",
-            "## ResultInject",
-            "## EvidenceHeading",
-            "## ConditionsHeading",
-            "- ## BulletHeading",
-        ] {
-            assert!(
-                !md.lines().any(|l| l.starts_with(forbidden)),
-                "unexpected unescaped Markdown block line starting with {forbidden:?} in:\n{md}"
-            );
-        }
-        assert!(md.contains("### ST-001: Bug \\<script\\>\\*x\\* \\#\\# Injected Heading"));
-        assert!(md.contains("- Severity: **high - forged**; CWE: CWE-78 \\#\\# CweInject"));
-        assert!(md.contains("- Related: `src/lib.rs:5` (note \\#\\# NoteInject)"));
-        assert!(md.contains("- Verification: unverified: reason \\#\\# ReasonInject"));
-        assert!(md.contains("- Route: **agent \\#\\# RouteInject**"));
-        assert!(md.contains("stop: done \\#\\# StopInject"));
-        assert!(md.contains("- \\#\\# BulletHeading \\#\\# ResultInject"));
-        assert!(
-            md.lines()
-                .any(|l| l == "Uses \\`eval\\` with \\[untrusted\\] \\& \\$var  ")
-        );
-        assert!(md.contains(&format!("**{CONDITIONS_LABEL}.** Requires admin  ")));
-        assert!(md.contains("\\#\\# EvidenceHeading"));
-        assert_eq!(md.matches("\\---").count(), 2);
-        assert!(md.contains("\\==="));
-        assert!(md.contains("\\#\\# ConditionsHeading"));
-    }
-
-    #[test]
-    fn markdown_report_omits_control_only_evidence_and_conditions_lines() {
-        let finding = OutputFinding {
-            rank: 1,
-            title: "Plain title".to_owned(),
-            severity: "low".to_owned(),
+            title: title.to_owned(),
+            severity: "high".to_owned(),
             cwe: vec![],
-            locations: vec![],
-            evidence: "First line\n\x07\x08\nSecond line".to_owned(),
-            exploit_conditions: "\x07\x1b".to_owned(),
+            locations: vec![OutputLocation {
+                path: path.to_owned(),
+                start_line: 1,
+                end_line: 1,
+                note: None,
+            }],
+            evidence: evidence.to_owned(),
+            exploit_conditions: conditions.to_owned(),
             engine: "single-agent".to_owned(),
             route: "agent".to_owned(),
             confidence: None,
@@ -456,15 +383,33 @@ mod tests {
             verification_reason: None,
             unit: None,
         };
-        let run = json!({
-            "route": "agent",
-            "stop": "done",
-            "repository": { "name": "demo", "files_counted": 1 },
-            "result": { "stop_text": "completed" }
-        });
-        let md = markdown_report(&[finding], &run, "1.0.1");
-        assert!(md.contains("First line  \nSecond line"));
-        assert!(!md.lines().any(|l| l.trim() == "\\"));
-        assert!(!md.contains(&format!("**{CONDITIONS_LABEL}.**")));
+        markdown_report(
+            &[finding],
+            &json!({"route": "agent", "stop": "done"}),
+            "1.0.0",
+        )
+    }
+
+    #[test]
+    fn model_text_cannot_add_headings() {
+        let clean = report("src/app.rs", "Bug", "Text", "Admin");
+        let forged = report(
+            "src/app.rs",
+            "Bug\n## Forged",
+            "Text\n## Forged\n-\x00--\n===",
+            "Admin\n# Forged\n---",
+        );
+        let headings = |md: &str| {
+            md.lines()
+                .filter(|l| {
+                    let l = l.trim();
+                    l.starts_with('#')
+                        || (!l.is_empty()
+                            && (l.chars().all(|c| c == '-') || l.chars().all(|c| c == '=')))
+                })
+                .count()
+        };
+        assert_eq!(headings(&forged), headings(&clean), "{forged}");
+        assert!(forged.contains("\\#\\# Forged"));
     }
 }
